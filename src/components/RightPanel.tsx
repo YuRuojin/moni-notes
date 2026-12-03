@@ -1,0 +1,192 @@
+import { useEffect, useId, useState } from 'react';
+import { Button, NoData, Scrollbar, Tooltip } from 'animal-island-ui';
+import { AnimatePresence, motion } from 'motion/react';
+import { ExternalLinkIcon, FileTextIcon, LinkIcon, ListIcon, PanelRightIcon, ShareIcon } from 'naive-icons';
+import { getNodeLocation, listNotes } from '../lib/workspace';
+import { markdownWorker } from '../lib/markdownWorker';
+import { openDocument, subscribeToDocumentUpdates } from '../lib/documentStore';
+import type { DocumentAnalysis, LinkInfo } from '../lib/analysisTypes';
+import type { NoteNode, Vault } from '../types';
+import './RightPanel.css';
+
+interface Backlink {
+  note: NoteNode;
+  path: string;
+  section: string | null;
+}
+
+interface RightPanelProps {
+  note: NoteNode;
+  vault: Vault;
+  lowPowerMode: boolean;
+  onReveal: (position: number) => void;
+  onWikiLink: (target: string) => void;
+  onOpenNote: (noteId: string) => void;
+  onClose: () => void;
+}
+
+const emptyAnalysis: DocumentAnalysis = { headings: [], links: [] };
+
+export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, onOpenNote, onClose }: RightPanelProps) {
+  const [analysis, setAnalysis] = useState<DocumentAnalysis>(emptyAnalysis);
+  const [backlinks, setBacklinks] = useState<Backlink[]>([]);
+  const [tab, setTab] = useState('outline');
+  const tabPrefix = `note-info-${useId().replace(/:/g, '')}`;
+  const noteNames = new Set(listNotes(vault.nodes).map((item) => item.name));
+
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const analyze = () => {
+      void openDocument(note).then((session) => markdownWorker.analyzeDocument(note.id, session.text.toString(), session.revision)).then((result) => {
+        if (active) setAnalysis(result);
+      });
+    };
+    analyze();
+    const unsubscribe = subscribeToDocumentUpdates(note.id, () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(analyze, lowPowerMode ? 700 : 260);
+    });
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [note, lowPowerMode]);
+
+  useEffect(() => {
+    let active = true;
+    const sourceNotes = listNotes(vault.nodes);
+    void Promise.all(sourceNotes.map(async (sourceNote) => {
+      const session = await openDocument(sourceNote);
+      const source = session.text.toString();
+      const result = await markdownWorker.analyzeDocument(sourceNote.id, source, session.revision);
+      return result.links
+        .filter((link) => link.kind === 'wiki' && link.target === note.name)
+        .map((link) => ({
+          note: sourceNote,
+          path: getNodeLocation(vault, sourceNote.id)?.path.join(' / ') ?? sourceNote.name,
+          section: link.section,
+        }));
+    })).then((groups) => {
+      if (active) setBacklinks(groups.flat());
+    });
+    return () => { active = false; };
+  }, [note.id, note.name, vault]);
+
+  function openLink(link: LinkInfo) {
+    if (link.kind === 'wiki') onWikiLink(link.target);
+    else if (/^https?:\/\//.test(link.target)) window.open(link.target, '_blank', 'noopener,noreferrer');
+  }
+
+  const outline = (
+    <Scrollbar height="100%" className="info-scroll" thumbColor="var(--animal-primary-color-active)">
+      {analysis.headings.length ? (
+        <div className="outline-list">
+          {analysis.headings.map((heading) => (
+            <Button key={heading.id} type="text" size="small" block onClick={() => onReveal(heading.position)}>
+              <span style={{ paddingLeft: (heading.level - 1) * 12 }}>H{heading.level} · {heading.text || '未命名标题'}</span>
+            </Button>
+          ))}
+        </div>
+      ) : <NoData size="small" variant="simple" icon={<ListIcon size={36} />} title="这篇笔记还没有小标题" />}
+    </Scrollbar>
+  );
+  const outgoing = (
+    <Scrollbar height="100%" className="info-scroll" thumbColor="var(--animal-primary-color-active)">
+      {analysis.links.length ? (
+        <div className="link-list">
+          {analysis.links.map((link) => (
+            <div className="info-link-row" key={`${link.position}-${link.target}`}>
+              <Button type="text" size="small" onClick={() => openLink(link)}>
+                {link.kind === 'wiki' ? <LinkIcon size={16} /> : <ExternalLinkIcon size={16} />}
+                <span>{link.label}</span>
+              </Button>
+              <div className="info-link-meta">
+                <span>{link.section ?? '正文开头'}</span>
+                {link.kind === 'wiki' && !noteNames.has(link.target) ? <span className="missing-link">未创建</span> : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : <NoData size="small" variant="simple" icon={<LinkIcon size={36} />} title="当前笔记中没有链接" />}
+    </Scrollbar>
+  );
+  const incoming = (
+    <Scrollbar height="100%" className="info-scroll" thumbColor="var(--animal-primary-color-active)">
+      {backlinks.length ? (
+        <div className="link-list">
+          {backlinks.map((link) => (
+            <div className="info-link-row" key={`${link.note.id}-${link.section}`}>
+              <Button type="text" size="small" onClick={() => onOpenNote(link.note.id)}>
+                <FileTextIcon size={16} /><span>{link.note.name}</span>
+              </Button>
+              <div className="info-link-meta">{link.section ?? link.path}</div>
+            </div>
+          ))}
+        </div>
+      ) : <NoData size="small" variant="simple" icon={<ShareIcon size={36} />} title="还没有其他笔记链接到这里" />}
+    </Scrollbar>
+  );
+
+  const tabItems = [
+    { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <ListIcon size={15} />, content: outline },
+    { key: 'links', label: '链接', count: analysis.links.length, icon: <LinkIcon size={15} />, content: outgoing },
+    { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <ShareIcon size={15} />, content: incoming },
+  ];
+  const activeTab = tabItems.find((item) => item.key === tab) ?? tabItems[0];
+
+  return (
+    <aside className="right-panel" aria-label="笔记信息">
+      <div className="right-panel-header">
+        <strong>笔记信息</strong>
+        <Tooltip title="收起笔记信息"><Button type="text" size="small" icon={<PanelRightIcon size={18} />} aria-label="收起笔记信息" onClick={onClose} /></Tooltip>
+      </div>
+      <div className="right-panel-tabs">
+        <div className="right-panel-tablist" role="tablist" aria-label="笔记信息分类">
+          {tabItems.map((item, index) => (
+            <div
+              key={item.key}
+              id={`${tabPrefix}-tab-${item.key}`}
+              className={`right-panel-tab${tab === item.key ? ' is-active' : ''}`}
+              role="tab"
+              aria-selected={tab === item.key}
+              aria-controls={`${tabPrefix}-panel-${item.key}`}
+              tabIndex={tab === item.key ? 0 : -1}
+              onClick={() => setTab(item.key)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setTab(item.key);
+                }
+                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                  event.preventDefault();
+                  const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabItems.length) % tabItems.length;
+                  setTab(tabItems[nextIndex].key);
+                  const target = event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined;
+                  target?.focus();
+                }
+              }}
+            >
+              {item.icon}<span>{item.label}</span><span className="right-panel-count">{item.count}</span>
+            </div>
+          ))}
+        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            className="right-panel-content"
+            key={activeTab.key}
+            id={`${tabPrefix}-panel-${activeTab.key}`}
+            role="tabpanel"
+            aria-labelledby={`${tabPrefix}-tab-${activeTab.key}`}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -3 }}
+          >
+            {activeTab.content}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </aside>
+  );
+}

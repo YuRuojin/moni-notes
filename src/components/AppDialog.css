@@ -1,0 +1,161 @@
+.app-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: color-mix(in srgb, var(--animal-text-color) 40%, transparent);
+}
+
+.app-dialog-overlay[data-state='open'] {
+  animation: app-dialog-fade-in 0.2s var(--animal-motion-ease);
+}
+
+.app-dialog-overlay[data-state='closed'] {
+  animation: app-dialog-fade-out 0.18s var(--animal-motion-ease);
+}
+
+.app-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 2001;
+  width: min(540px, calc(100vw - 80px));
+  max-height: calc(100dvh - 80px);
+  outline: none;
+  transform: translate(-50%, -50%);
+}
+
+.app-dialog[data-state='open'] {
+  animation: app-dialog-in 0.25s var(--animal-motion-ease);
+}
+
+.app-dialog[data-state='closed'] {
+  animation: app-dialog-out 0.18s var(--animal-motion-ease);
+}
+
+.app-dialog-settings {
+  width: min(1120px, calc(100vw - 96px));
+  height: min(760px, calc(100dvh - 96px));
+}
+
+.app-dialog-bubble {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: inherit;
+  padding: 46px 50px 34px;
+  overflow: hidden;
+  background: var(--animal-bg-color);
+  clip-path: var(--moni-dialog-clip);
+}
+
+.app-dialog-settings .app-dialog-bubble {
+  height: 100%;
+  padding: 44px 58px 40px;
+}
+
+.app-dialog-clip {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.app-dialog-title {
+  flex-shrink: 0;
+  margin: 0 0 8px;
+  color: var(--animal-text-color);
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.app-dialog-description {
+  flex-shrink: 0;
+  margin: 0 0 14px;
+  color: var(--animal-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.app-dialog-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  color: var(--animal-text-color);
+  font-size: 14px;
+}
+
+.app-dialog-settings .app-dialog-body {
+  display: flex;
+  overflow: hidden;
+}
+
+.app-dialog-footer {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 18px;
+}
+
+.app-dialog-close {
+  position: absolute;
+  top: -15px;
+  right: -15px;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes app-dialog-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes app-dialog-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes app-dialog-in {
+  from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes app-dialog-out {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -49%) scale(0.97); }
+}
+
+@media (max-width: 760px) {
+  .app-dialog {
+    width: calc(100vw - 48px);
+    max-height: calc(100dvh - 64px);
+  }
+
+  .app-dialog-settings {
+    width: calc(100vw - 48px);
+    height: calc(100dvh - 64px);
+  }
+
+  .app-dialog-bubble,
+  .app-dialog-settings .app-dialog-bubble {
+    padding: 38px 30px 32px;
+  }
+
+  .app-dialog-close {
+    top: -10px;
+    right: -6px;
+  }
+}

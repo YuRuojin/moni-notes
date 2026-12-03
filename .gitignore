@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+.vite/
+.scratch/
+.tooling/
+*.local
+*.tsbuildinfo
+.DS_Store

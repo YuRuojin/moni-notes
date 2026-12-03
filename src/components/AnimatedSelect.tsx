@@ -1,0 +1,39 @@
+import * as Select from '@radix-ui/react-select';
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'naive-icons';
+import './AnimatedSelect.css';
+
+interface AnimatedSelectProps {
+  options: { key: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  'aria-label'?: string;
+  'aria-labelledby'?: string;
+}
+
+export function AnimatedSelect({ options, value, onChange, placeholder = '请选择', disabled, className, ...aria }: AnimatedSelectProps) {
+  return (
+    <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
+      <Select.Trigger className={`animated-select-trigger${className ? ` ${className}` : ''}`} {...aria}>
+        <Select.Value placeholder={placeholder} />
+        <Select.Icon className="animated-select-arrow"><ChevronDownIcon size={16} /></Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Content className="animated-select-content" position="popper" sideOffset={7} collisionPadding={12}>
+          <Select.ScrollUpButton className="animated-select-scroll"><ChevronUpIcon size={15} /></Select.ScrollUpButton>
+          <Select.Viewport className="animated-select-viewport">
+            {options.map((option) => (
+              <Select.Item className="animated-select-option" value={option.key} key={option.key}>
+                <Select.ItemText>{option.label}</Select.ItemText>
+                <Select.ItemIndicator className="animated-select-indicator"><CheckIcon size={15} /></Select.ItemIndicator>
+              </Select.Item>
+            ))}
+          </Select.Viewport>
+          <Select.ScrollDownButton className="animated-select-scroll"><ChevronDownIcon size={15} /></Select.ScrollDownButton>
+        </Select.Content>
+      </Select.Portal>
+    </Select.Root>
+  );
+}

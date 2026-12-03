@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from 'react';
+import { NoData } from 'animal-island-ui';
+import { FileTextIcon, SearchIcon } from 'naive-icons';
+import type { SearchResult } from '../types';
+
+interface SearchResultsProps {
+  query: string;
+  results: SearchResult[];
+  searching: boolean;
+  onSelect: (noteId: string) => void;
+}
+
+const ROW_HEIGHT = 88;
+
+export function SearchResults({ query, results, searching, onSelect }: SearchResultsProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<number | null>(null);
+  const [viewport, setViewport] = useState({ top: 0, height: 600 });
+
+  useEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setViewport((current) => ({ ...current, height: entry.contentRect.height }));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  if (!searching && results.length === 0) {
+    return <NoData variant="search" size="small" icon={<SearchIcon size={40} />} title="没有找到相关笔记" description={`试试其他关键词，或搜索全部仓库。当前关键词：${query}`} />;
+  }
+
+  const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 4);
+  const end = Math.min(results.length, Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + 4);
+
+  return (
+    <div
+      className="search-results"
+      ref={containerRef}
+      onScroll={(event) => {
+        if (frameRef.current !== null) return;
+        const top = event.currentTarget.scrollTop;
+        frameRef.current = requestAnimationFrame(() => {
+          setViewport((current) => ({ ...current, top }));
+          frameRef.current = null;
+        });
+      }}
+    >
+      <div className="search-results-summary">{searching ? '正在搜索……' : `找到 ${results.length} 篇笔记`}</div>
+      <div style={{ height: results.length * ROW_HEIGHT, position: 'relative' }}>
+        {results.slice(start, end).map((result, index) => (
+          <div
+            className="search-result"
+            key={result.note.id}
+            role="button"
+            tabIndex={0}
+            style={{ transform: `translateY(${(start + index) * ROW_HEIGHT}px)` }}
+            onClick={() => onSelect(result.note.id)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') onSelect(result.note.id);
+            }}
+          >
+            <div className="search-result-title"><FileTextIcon size={16} />{result.note.name}</div>
+            <div className="search-result-path">{result.vault.name} / {result.path}</div>
+            <div className="search-result-snippet">{result.snippet}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
