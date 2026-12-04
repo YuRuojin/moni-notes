@@ -37,7 +37,7 @@ input {
 
 .topbar {
   position: relative;
-  z-index: 30;
+  z-index: 1100;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -76,15 +76,26 @@ input {
 }
 
 .brand-name {
+  display: inline-block;
   color: var(--animal-text-color);
   font-family: Nunito, sans-serif;
   font-size: 24px;
   font-weight: 900;
+  line-height: 1.2;
   letter-spacing: -0.04em;
 }
 
 .brand-name span {
   color: var(--animal-primary-color-active);
+}
+
+.brand-content {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  height: 44px;
+  white-space: nowrap;
 }
 
 .brand-button {
@@ -132,6 +143,11 @@ input {
   padding: 0;
 }
 
+.topbar-actions button[aria-pressed='true'] {
+  background: var(--animal-primary-color-bg);
+  color: var(--animal-primary-color-active);
+}
+
 .window-controls {
   display: flex;
   align-items: center;
@@ -147,15 +163,34 @@ input {
   padding: 0;
 }
 
+.window-controls button:last-child:hover {
+  background: var(--animal-error-color);
+  color: #fff;
+}
+
 .workspace-layout {
   display: flex;
-  gap: 14px;
+  gap: 0;
   height: calc(100dvh - 64px);
-  padding: 0 14px 14px;
+  padding: 12px 14px 14px;
 }
 
 html[data-pattern='off'] .app-shell {
   background-image: none;
+}
+
+.left-sidebar-frame,
+.right-panel-frame {
+  position: relative;
+  flex: 0 0 auto;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.left-sidebar-frame .workspace-sidebar {
+  width: 280px;
+  height: 100%;
 }
 
 .workspace-sidebar {
@@ -171,7 +206,10 @@ html[data-pattern='off'] .app-shell {
 }
 
 .quick-rail {
+  position: relative;
+  z-index: 20;
   display: flex;
+  margin-right: 14px;
   flex: 0 0 54px;
   flex-direction: column;
   gap: 8px;
@@ -215,6 +253,11 @@ html[data-pattern='off'] .app-shell {
   min-width: 32px;
   height: 32px;
   padding: 0;
+}
+
+.file-tool-button[aria-pressed='true'] {
+  background: var(--animal-primary-color-bg);
+  color: var(--animal-primary-color-active);
 }
 
 .tree-sort-wrapper {
@@ -310,8 +353,9 @@ html[data-pattern='off'] .app-shell {
 }
 
 .tree-row.is-selected {
-  border-color: color-mix(in srgb, var(--animal-primary-color) 45%, var(--animal-border-color-light));
-  background: color-mix(in srgb, var(--animal-primary-color) 20%, var(--animal-bg-color));
+  border-color: color-mix(in srgb, var(--animal-primary-color) 55%, var(--animal-border-color));
+  background: var(--animal-primary-color-bg);
+  box-shadow: inset 3px 0 0 var(--animal-primary-color);
   color: var(--animal-text-color);
   font-weight: 700;
 }
@@ -324,7 +368,7 @@ html[data-pattern='off'] .app-shell {
 .tree-row-group {
   margin-top: 3px;
   color: var(--animal-text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
@@ -387,7 +431,7 @@ html[data-pattern='off'] .app-shell {
   border-radius: 50px;
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color-secondary);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -441,7 +485,7 @@ html[data-pattern='off'] .app-shell {
 .document-workspace {
   display: flex;
   flex: 1;
-  gap: 14px;
+  gap: 0;
   width: 100%;
   min-width: 0;
   min-height: 0;
@@ -555,30 +599,29 @@ html[data-pattern='off'] .app-shell {
 
 .editor-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   min-height: 50px;
   margin: 14px 28px 6px;
   padding: 7px 10px;
-  border: 1px solid var(--moni-panel-border);
+  border: 1.5px solid var(--moni-panel-border);
   border-radius: 18px;
   background: var(--animal-bg-color);
 }
 
 .toolbar-group {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 2px;
 }
 
 .toolbar-group button {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
   padding: 0;
-  font-family: Nunito, sans-serif;
-  font-size: 12px;
-  font-weight: 800;
 }
 
 .toolbar-divider {
@@ -611,12 +654,12 @@ html[data-pattern='off'] .app-shell {
   align-items: center;
   justify-content: space-between;
   flex-shrink: 0;
-  min-height: 32px;
+  min-height: 34px;
   padding: 0 32px;
   border-top: 1px solid var(--animal-border-color-light);
   background: var(--moni-footer);
   color: var(--animal-text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .cm-md-heading {
@@ -899,8 +942,8 @@ html[data-pattern='off'] .app-shell {
 .search-result-path {
   margin: 2px 0;
   overflow: hidden;
-  color: var(--animal-text-color-disabled);
-  font-size: 10px;
+  color: var(--animal-text-color-secondary);
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -909,7 +952,7 @@ html[data-pattern='off'] .app-shell {
   display: -webkit-box;
   overflow: hidden;
   color: var(--animal-text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.5;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -925,10 +968,6 @@ html[data-pattern='off'] .app-shell {
 
 .document-transition > div[class*='animal-no-data'] {
   height: 100%;
-}
-
-.save-status {
-  display: inline-flex;
 }
 
 .dialog-form {
@@ -1013,16 +1052,8 @@ html[data-pattern='off'] .app-shell {
     width: 210px;
   }
 
-  .workspace-sidebar {
-    flex-basis: 250px;
-  }
-
-  .right-panel {
-    flex-basis: 260px;
-  }
-
   .document-workspace {
-    gap: 10px;
+    gap: 0;
   }
 
   .editor-toolbar {
@@ -1074,13 +1105,20 @@ html[data-pattern='off'] .app-shell {
     padding: 0 8px 8px;
   }
 
-  .workspace-sidebar {
+  .left-sidebar-frame {
     position: absolute;
-    top: 66px;
+    top: 78px;
     bottom: 8px;
     left: 8px;
     z-index: 25;
-    width: min(310px, 88vw);
+    height: auto;
+    max-width: 88vw;
+  }
+
+  .left-sidebar-frame .workspace-sidebar {
+    position: static;
+    width: 100%;
+    height: 100%;
     background: var(--animal-bg-color);
     box-shadow: var(--animal-shadow-lg);
   }
@@ -1093,13 +1131,20 @@ html[data-pattern='off'] .app-shell {
     height: 100%;
   }
 
-  .right-panel {
+  .right-panel-frame {
     position: absolute;
-    top: 74px;
+    top: 78px;
     right: 8px;
     bottom: 8px;
     z-index: 28;
-    width: min(310px, 90vw);
+    height: auto;
+    max-width: 90vw;
+  }
+
+  .right-panel-frame .right-panel {
+    position: static;
+    width: 100%;
+    height: 100%;
     box-shadow: var(--animal-shadow-lg);
   }
 

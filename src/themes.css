@@ -1,61 +1,246 @@
-:root {
-  --animal-primary-color: #19c8b9;
-  --animal-primary-color-active: #0c7c72;
-  --animal-primary-color-bg: #e6f9f6;
-  --animal-text-color: #654321;
-  --animal-text-color-secondary: #75634b;
-  --animal-text-color-disabled: #a89878;
-  --animal-border-color-light: #d4c9b4;
-  --animal-warning-color-bg: #fff3c4;
-  --moni-shell: color-mix(in srgb, var(--animal-primary-color) 34%, var(--animal-bg-color));
-  --moni-panel-border: color-mix(in srgb, var(--animal-primary-color) 24%, var(--animal-border-color-light));
-  --moni-header: color-mix(in srgb, var(--animal-primary-color) 14%, var(--animal-bg-color));
-  --moni-footer: color-mix(in srgb, var(--animal-bg-color-secondary) 68%, var(--animal-bg-color));
-  color-scheme: light;
+/* 组件库适配规则只读取主题插件提供的设计令牌。 */
+/* 主按钮：强调色底 + 深色文字，立体阴影跟随强调色 */
+[class*='animal-btn-primary-'] {
+  color: var(--moni-on-accent);
+  background: var(--animal-primary-color);
+  border-color: var(--animal-primary-color);
+  box-shadow: 0 5px 0 0 var(--moni-accent-deep);
 }
 
-:root[data-theme='dark'] {
-  --animal-bg-color: #27352f;
-  --animal-bg-color-secondary: #34473d;
-  --animal-text-color: #f7f3df;
-  --animal-text-color-secondary: #d8cdb8;
-  --animal-text-color-disabled: #b8ab92;
-  --animal-primary-color: #3dd4c6;
-  --animal-primary-color-active: #82d5bb;
-  --animal-primary-color-bg: #31564e;
-  --animal-border-color: #8a9b8c;
-  --animal-border-color-light: #5a6d61;
-  --animal-warning-color: #f5c31c;
-  --animal-warning-color-bg: #51482a;
-  --animal-error-color: #fc9b91;
-  --animal-success-color: #8ac68a;
-  --moni-shell: #214a40;
-  --moni-panel-border: color-mix(in srgb, var(--animal-primary-color) 30%, var(--animal-border-color-light));
-  --moni-header: color-mix(in srgb, var(--animal-primary-color) 14%, var(--animal-bg-color));
-  --moni-footer: color-mix(in srgb, var(--animal-bg-color-secondary) 80%, var(--animal-bg-color));
-  color-scheme: dark;
+[class*='animal-btn-primary-']:hover:not(:disabled) {
+  background: var(--animal-primary-color-hover);
+  border-color: var(--animal-primary-color-hover);
+  box-shadow: 0 6px 0 0 var(--moni-accent-deep);
 }
 
-:root[data-accent='coral'] {
-  --animal-primary-color: #e59266;
-  --animal-primary-color-active: #9f5738;
-  --animal-primary-color-bg: #fff0e8;
+[class*='animal-btn-primary-']:active:not(:disabled) {
+  background: var(--animal-primary-color);
+  border-color: var(--animal-primary-color);
+  box-shadow: 0 1px 0 0 var(--moni-accent-deep);
 }
 
-:root[data-accent='forest'] {
-  --animal-primary-color: #6fba2c;
-  --animal-primary-color-active: #477c18;
-  --animal-primary-color-bg: #e8f5e8;
+[class*='animal-btn-danger-'][class*='animal-btn-primary-'] {
+  color: #fff;
+  background: var(--animal-error-color);
+  border-color: var(--animal-error-color);
+  box-shadow: 0 5px 0 0 var(--animal-error-color-active);
 }
 
-:root[data-theme='dark'][data-accent='coral'] {
-  --animal-primary-color: #e59266;
-  --animal-primary-color-active: #f4b79c;
-  --animal-primary-color-bg: #5b4136;
+[class*='animal-btn-danger-'][class*='animal-btn-primary-']:hover:not(:disabled) {
+  background: var(--animal-error-color-hover);
+  border-color: var(--animal-error-color-hover);
+  box-shadow: 0 6px 0 0 var(--animal-error-color-active);
 }
 
-:root[data-theme='dark'][data-accent='forest'] {
-  --animal-primary-color: #8ac68a;
-  --animal-primary-color-active: #b3d98a;
-  --animal-primary-color-bg: #3b5135;
+[class*='animal-btn-danger-'][class*='animal-btn-primary-']:active:not(:disabled) {
+  background: var(--animal-error-color-active);
+  border-color: var(--animal-error-color-active);
+  box-shadow: 0 1px 0 0 var(--animal-error-color-active);
+}
+
+/* 文字按钮按下态 */
+[class*='animal-btn-text-']:active:not(:disabled) {
+  background: color-mix(in srgb, var(--animal-primary-color) 18%, var(--animal-bg-color));
+}
+
+/* 加载态按钮 */
+[class*='animal-btn-loading-'] {
+  color: var(--moni-on-accent);
+  background: var(--animal-primary-color);
+  border-color: var(--animal-primary-color-hover);
+}
+
+/* 输入框：外层容器负责底色与立体阴影，聚焦时补上黄色焦点环 */
+[class*='animal-wrapper-']:has(> [class*='animal-input-']) {
+  background: var(--moni-field-bg);
+  box-shadow: 0 3px 0 0 var(--moni-field-shadow);
+}
+
+[class*='animal-wrapper-']:has(> [class*='animal-input-']):hover:not([class*='animal-wrapper-disabled-']) {
+  box-shadow: 0 3px 0 0 var(--moni-field-shadow-hover);
+}
+
+[class*='animal-wrapper-']:has(> [class*='animal-input-']):focus-within {
+  box-shadow: 0 3px 0 0 var(--moni-focus-ring), 0 0 0 3px var(--moni-focus-glow);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-no-shadow-']:has(> [class*='animal-input-']),
+[class*='animal-wrapper-'][class*='animal-wrapper-no-shadow-']:has(> [class*='animal-input-']):hover:not([class*='animal-wrapper-disabled-']) {
+  box-shadow: none;
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-no-shadow-']:has(> [class*='animal-input-']):focus-within {
+  box-shadow: 0 0 0 3px var(--moni-focus-glow);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-error-']:has(> [class*='animal-input-']),
+[class*='animal-wrapper-'][class*='animal-wrapper-error-']:has(> [class*='animal-input-']):hover:not([class*='animal-wrapper-disabled-']) {
+  box-shadow: 0 3px 0 0 var(--animal-error-color-active);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-error-']:has(> [class*='animal-input-']):focus-within {
+  box-shadow: 0 3px 0 0 var(--animal-error-color-active), 0 0 0 3px color-mix(in srgb, var(--animal-error-color) 28%, transparent);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-warning-']:has(> [class*='animal-input-']),
+[class*='animal-wrapper-'][class*='animal-wrapper-warning-']:has(> [class*='animal-input-']):hover:not([class*='animal-wrapper-disabled-']) {
+  box-shadow: 0 3px 0 0 var(--animal-warning-color-active);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-warning-']:has(> [class*='animal-input-']):focus-within {
+  box-shadow: 0 3px 0 0 var(--animal-warning-color-active), 0 0 0 3px color-mix(in srgb, var(--animal-warning-color) 28%, transparent);
+}
+
+[class*='animal-wrapper-'][class*='animal-wrapper-disabled-']:has(> [class*='animal-input-']) {
+  background: var(--moni-field-disabled);
+  box-shadow: none;
+}
+
+[class*='animal-input-'] {
+  color: var(--animal-text-color);
+}
+
+[class*='animal-input-']::placeholder {
+  color: var(--animal-text-color-disabled);
+}
+
+[class*='animal-wrapper-disabled-'] [class*='animal-input-'] {
+  color: var(--animal-text-color-disabled);
+}
+
+[class*='animal-prefix-'],
+[class*='animal-suffix-'] {
+  color: var(--animal-text-color-secondary);
+}
+
+[class*='animal-clear-'] {
+  color: var(--animal-text-color-disabled);
+}
+
+[class*='animal-clear-']:hover {
+  color: var(--animal-text-color);
+  background: color-mix(in srgb, var(--animal-text-color) 10%, transparent);
+}
+
+/* 开关 */
+[class*='animal-switch-'] {
+  background: var(--moni-switch-off-bg);
+  border-color: var(--moni-switch-off-border);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--animal-text-color) 16%, transparent);
+}
+
+[class*='animal-switch-']:hover:not([class*='animal-switch-disabled-']) {
+  border-color: var(--animal-border-color-hover);
+}
+
+[class*='animal-switch-checked-'] {
+  background: var(--animal-primary-color);
+  border-color: var(--moni-accent-deep);
+  box-shadow: inset 0 2px 4px color-mix(in srgb, var(--moni-accent-deep) 35%, transparent);
+}
+
+[class*='animal-switch-checked-']:hover:not([class*='animal-switch-disabled-']) {
+  background: var(--animal-primary-color-hover);
+  border-color: var(--moni-accent-deep);
+}
+
+[class*='animal-handle-'] {
+  background: var(--moni-switch-handle);
+  border-color: var(--moni-switch-off-border);
+}
+
+[class*='animal-switch-checked-'] [class*='animal-handle-'] {
+  border-color: var(--moni-accent-deep);
+}
+
+[class*='animal-inner-'] {
+  color: var(--moni-on-accent);
+}
+
+/* 标签：柔和变体跟随主题 */
+[class*='animal-color-app-teal-soft'] {
+  background: var(--animal-primary-color-bg);
+  color: var(--animal-primary-color-active);
+}
+
+[class*='animal-color-app-yellow-soft'] {
+  background: var(--animal-warning-color-bg);
+  color: var(--animal-warning-color-active);
+}
+
+/* 提示气泡 */
+[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-']:not([class*='animal-island-']) {
+  border-color: var(--moni-tooltip-bg);
+  background: var(--moni-tooltip-bg);
+  color: var(--moni-tooltip-text);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--moni-tooltip-bg) 28%, transparent);
+}
+
+[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-'] [class*='animal-content-'] {
+  color: inherit;
+}
+
+[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-']:not([class*='animal-island-'])::after {
+  border-color: var(--moni-tooltip-bg);
+  background: var(--moni-tooltip-bg);
+}
+
+/* 通知 */
+[class*='animal-notification-'] {
+  background: var(--animal-bg-color);
+  border-color: var(--animal-border-color);
+  color: var(--animal-text-color);
+}
+
+[class*='animal-notification-'] [class*='animal-description-'] {
+  color: var(--animal-text-color-secondary);
+}
+
+[class*='animal-notification-'] [class*='animal-close-'] {
+  color: color-mix(in srgb, var(--animal-text-color) 60%, transparent);
+}
+
+[class*='animal-notification-'] [class*='animal-close-']:hover {
+  color: var(--animal-text-color);
+  background: color-mix(in srgb, var(--animal-text-color) 10%, transparent);
+}
+
+[class*='animal-type-info-'] {
+  background: var(--animal-primary-color-bg);
+  border-color: var(--animal-primary-color);
+}
+
+[class*='animal-type-info-'] [class*='animal-iconWrap-'] {
+  background: color-mix(in srgb, var(--animal-primary-color) 30%, var(--animal-bg-color));
+  color: var(--animal-primary-color-active);
+}
+
+[class*='animal-type-success-'] {
+  background: var(--animal-success-color-bg);
+  border-color: var(--animal-success-color);
+}
+
+[class*='animal-type-success-'] [class*='animal-iconWrap-'] {
+  background: color-mix(in srgb, var(--animal-success-color) 26%, var(--animal-bg-color));
+  color: var(--animal-success-color-active);
+}
+
+[class*='animal-type-warning-'] {
+  background: var(--animal-warning-color-bg);
+  border-color: var(--animal-warning-color);
+}
+
+[class*='animal-type-warning-'] [class*='animal-iconWrap-'] {
+  background: color-mix(in srgb, var(--animal-warning-color) 26%, var(--animal-bg-color));
+  color: var(--animal-warning-color-active);
+}
+
+[class*='animal-type-error-'] {
+  background: var(--animal-error-color-bg);
+  border-color: var(--animal-error-color);
+}
+
+[class*='animal-type-error-'] [class*='animal-iconWrap-'] {
+  background: color-mix(in srgb, var(--animal-error-color) 26%, var(--animal-bg-color));
+  color: var(--animal-error-color-active);
 }

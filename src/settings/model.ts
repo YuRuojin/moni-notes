@@ -27,7 +27,7 @@ export interface FileSettings {
 
 export interface AppearanceSettings {
   theme: ThemePreference;
-  accent: 'mint' | 'coral' | 'forest';
+  accent: string;
   density: 'comfortable' | 'compact';
   showPageTitle: boolean;
   showQuickRail: boolean;

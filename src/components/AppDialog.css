@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   z-index: 2000;
-  background: color-mix(in srgb, var(--animal-text-color) 40%, transparent);
+  background: var(--animal-mask-bg);
 }
 
 .app-dialog-overlay[data-state='open'] {
@@ -37,20 +37,29 @@
   height: min(760px, calc(100dvh - 96px));
 }
 
+/* 气泡外形只裁切背景层，内容永远不会被异形边缘切掉 */
 .app-dialog-bubble {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   width: 100%;
   max-height: inherit;
   padding: 46px 50px 34px;
-  overflow: hidden;
+}
+
+.app-dialog-bubble::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background: var(--animal-bg-color);
   clip-path: var(--moni-dialog-clip);
+  content: '';
 }
 
 .app-dialog-settings .app-dialog-bubble {
   height: 100%;
-  padding: 44px 58px 40px;
+  padding: clamp(48px, 7vh, 64px) clamp(48px, 9vw, 112px) clamp(52px, 8vh, 68px);
 }
 
 .app-dialog-clip {
@@ -73,7 +82,7 @@
   flex-shrink: 0;
   margin: 0 0 14px;
   color: var(--animal-text-color-secondary);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 

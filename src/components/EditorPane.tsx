@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Button, Tag, Tooltip } from 'animal-island-ui';
-import { motion } from 'motion/react';
+import { Button, Tooltip } from 'animal-island-ui';
 import {
-  BoldIcon,
-  CheckCircleIcon,
-  CodeIcon,
-  DownloadIcon,
-  FileTextIcon,
-  HighlighterIcon,
-  ItalicIcon,
-  LinkIcon,
-  ListCheckIcon,
-  ListIcon,
-  QuoteIcon,
-  RedoIcon,
-  StrikethroughIcon,
-  UndoIcon,
-} from 'naive-icons';
+  Bold,
+  Code,
+  Download,
+  FileText,
+  Heading2,
+  Highlighter,
+  Italic,
+  Link2,
+  List,
+  ListChecks,
+  ListOrdered,
+  Quote,
+  Redo2,
+  SquareCode,
+  Strikethrough,
+  Undo2,
+} from 'lucide-react';
 import dayjs from 'dayjs';
 import { MarkdownEditor, type MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import type { EditorCommand } from '../editor/commands';
 import { getSessionSnapshot, openDocument, subscribeToSession } from '../lib/documentStore';
-import type { NoteNode, SaveStatus, Vault } from '../types';
+import type { NoteNode, Vault } from '../types';
 import type { AppSettings } from '../settings/model';
 
 interface EditorPaneProps {
@@ -34,34 +35,32 @@ interface EditorPaneProps {
 }
 
 const formattingTools: { command: EditorCommand; label: string; icon: React.ReactNode }[] = [
-  { command: 'bold', label: '粗体', icon: <BoldIcon size={18} /> },
-  { command: 'italic', label: '斜体', icon: <ItalicIcon size={18} /> },
-  { command: 'strikethrough', label: '删除线', icon: <StrikethroughIcon size={18} /> },
-  { command: 'highlight', label: '高亮', icon: <HighlighterIcon size={18} /> },
-  { command: 'inlineCode', label: '行内代码', icon: <CodeIcon size={18} /> },
-  { command: 'link', label: '链接', icon: <LinkIcon size={18} /> },
+  { command: 'bold', label: '粗体', icon: <Bold size={18} /> },
+  { command: 'italic', label: '斜体', icon: <Italic size={18} /> },
+  { command: 'strikethrough', label: '删除线', icon: <Strikethrough size={18} /> },
+  { command: 'highlight', label: '高亮', icon: <Highlighter size={18} /> },
+  { command: 'inlineCode', label: '行内代码', icon: <Code size={18} /> },
+  { command: 'link', label: '链接', icon: <Link2 size={18} /> },
 ];
 
-const blockTools: { command: EditorCommand; label: string; icon: React.ReactNode; text?: string }[] = [
-  { command: 'heading', label: '二级标题', icon: null, text: 'H2' },
-  { command: 'bulletList', label: '无序列表', icon: <ListIcon size={18} /> },
-  { command: 'orderedList', label: '有序列表', icon: null, text: '1.' },
-  { command: 'taskList', label: '任务列表', icon: <ListCheckIcon size={18} /> },
-  { command: 'quote', label: '引用', icon: <QuoteIcon size={18} /> },
-  { command: 'codeBlock', label: '代码块', icon: null, text: '{ }' },
+const blockTools: { command: EditorCommand; label: string; icon: React.ReactNode }[] = [
+  { command: 'heading', label: '二级标题', icon: <Heading2 size={18} /> },
+  { command: 'bulletList', label: '无序列表', icon: <List size={18} /> },
+  { command: 'orderedList', label: '有序列表', icon: <ListOrdered size={18} /> },
+  { command: 'taskList', label: '任务列表', icon: <ListChecks size={18} /> },
+  { command: 'quote', label: '引用', icon: <Quote size={18} /> },
+  { command: 'codeBlock', label: '代码块', icon: <SquareCode size={18} /> },
 ];
 
 export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink }: EditorPaneProps) {
   const internalEditorRef = useRef<MarkdownEditorHandle>(null);
   const editorRef = providedEditorRef ?? internalEditorRef;
-  const [status, setStatus] = useState<SaveStatus>('saved');
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [characters, setCharacters] = useState(0);
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeToSession(note.id, (snapshot) => {
-      setStatus(snapshot.status);
       setUpdatedAt(snapshot.updatedAt);
       if (snapshot.status === 'saved') {
         void openDocument(note).then((session) => {
@@ -72,7 +71,6 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
     void openDocument(note).then((session) => {
       if (!active) return;
       const snapshot = getSessionSnapshot(session);
-      setStatus(snapshot.status);
       setUpdatedAt(snapshot.updatedAt);
       setCharacters(session.text.toString().replace(/\s/g, '').length);
     });
@@ -103,33 +101,21 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
         <div className="document-title-row">
           {settings.appearance.showPageTitle ? (
             <div className="document-title-group">
-              <span className="document-title-icon"><FileTextIcon size={23} /></span>
+              <span className="document-title-icon"><FileText size={23} /></span>
               <h1>{note.name}</h1>
             </div>
           ) : <div />}
           <div className="document-actions">
-            <motion.span
-              className="save-status"
-              key={status}
-              initial={{ opacity: 0, scale: 0.94 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-            >
-              <Tag color={status === 'saved' ? 'app-teal' : 'app-yellow'} variant="soft" size="small">
-                {status === 'saved' ? <CheckCircleIcon size={13} /> : null}
-                {status === 'saved' ? '本地已保存' : '正在保存'}
-              </Tag>
-            </motion.span>
             <Tooltip title="导出 Markdown 文件">
-              <Button type="text" size="small" icon={<DownloadIcon size={18} />} onClick={() => void exportNote()}>导出</Button>
+              <Button type="text" size="small" icon={<Download size={18} />} onClick={() => void exportNote()}>导出</Button>
             </Tooltip>
           </div>
         </div>
       </header>
       <div className="editor-toolbar" role="toolbar" aria-label="Markdown 格式">
         <div className="toolbar-group">
-          <Tooltip title="撤销 Ctrl+Z"><Button type="text" size="small" icon={<UndoIcon size={18} />} aria-label="撤销" onClick={() => editorRef.current?.undo()} /></Tooltip>
-          <Tooltip title="重做 Ctrl+Y"><Button type="text" size="small" icon={<RedoIcon size={18} />} aria-label="重做" onClick={() => editorRef.current?.redo()} /></Tooltip>
+          <Tooltip title="撤销 Ctrl+Z"><Button type="text" size="small" icon={<Undo2 size={18} />} aria-label="撤销" onClick={() => editorRef.current?.undo()} /></Tooltip>
+          <Tooltip title="重做 Ctrl+Y"><Button type="text" size="small" icon={<Redo2 size={18} />} aria-label="重做" onClick={() => editorRef.current?.redo()} /></Tooltip>
         </div>
         <span className="toolbar-divider" />
         <div className="toolbar-group">
@@ -143,9 +129,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
         <div className="toolbar-group">
           {blockTools.map((tool) => (
             <Tooltip title={tool.label} key={tool.command}>
-              <Button type="text" size="small" icon={tool.icon} aria-label={tool.label} onClick={() => editorRef.current?.execute(tool.command)}>
-                {tool.text}
-              </Button>
+              <Button type="text" size="small" icon={tool.icon} aria-label={tool.label} onClick={() => editorRef.current?.execute(tool.command)} />
             </Tooltip>
           ))}
         </div>

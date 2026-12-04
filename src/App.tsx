@@ -1,15 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, Cursor, Input, NoData, Tooltip, notificationOpen } from 'animal-island-ui';
-import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import {
-  FileTextIcon,
-  FolderPlusIcon,
-  LeafIcon,
-  PanelRightIcon,
-  PlusIcon,
-  SearchIcon,
-  SettingsIcon,
-} from 'naive-icons';
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from 'motion/react';
+import { FileText, Folder, FolderPlus, Leaf, PanelRight, Plus, Search, Settings, Trash2 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { AnimatedSelect } from './components/AnimatedSelect';
 import { AppDialog } from './components/AppDialog';
@@ -22,6 +14,7 @@ import { WindowControls } from './components/WindowControls';
 import { openDocument, readDocument } from './lib/documentStore';
 import { markdownWorker } from './lib/markdownWorker';
 import { loadSettings, saveSettings, type AppSettings } from './settings/model';
+import { applyTheme, getThemeRegistryVersion, subscribeThemeRegistry } from './themes';
 import {
   containsNode,
   createFolder,
@@ -55,7 +48,7 @@ const dialogTitles: Record<DialogState['type'], string> = {
   'create-folder': '新建一个目录',
   rename: '重新命名',
   delete: '移入回收站',
-  'create-vault': '添加一座笔记小岛',
+  'create-vault': '添加一座笔记苗圃',
   trash: '回收站',
 };
 
@@ -119,6 +112,7 @@ export default function App() {
   const [vaultType, setVaultType] = useState<VaultType>('personal');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const themeRegistryVersion = useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
 
   const expandedIds = useMemo(() => new Set(preferences.expandedIds), [preferences.expandedIds]);
   const selectedLocation = findLocation(workspace, preferences.selectedId);
@@ -132,6 +126,8 @@ export default function App() {
   const reducedMotion = settings.appearance.lowPowerMode || settings.appearance.motion === 'reduced'
     ? 'always'
     : settings.appearance.motion === 'full' ? 'never' : 'user';
+  const systemReducedMotion = useReducedMotion();
+  const panelMotionDisabled = reducedMotion === 'always' || (reducedMotion === 'user' && systemReducedMotion === true);
 
   useEffect(() => saveWorkspace(workspace), [workspace]);
   useEffect(() => savePreferences(preferences), [preferences]);
@@ -143,11 +139,12 @@ export default function App() {
     return () => media.removeEventListener('change', update);
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.documentElement.dataset.accent = settings.appearance.accent;
+    applyTheme(settings.appearance.accent, dark ? 'dark' : 'light');
+  }, [dark, settings.appearance.accent, themeRegistryVersion]);
+  useEffect(() => {
     document.documentElement.dataset.density = settings.appearance.density;
     document.documentElement.dataset.pattern = settings.appearance.backgroundPattern && !settings.appearance.lowPowerMode ? 'on' : 'off';
-  }, [dark, settings.appearance]);
+  }, [settings.appearance.density, settings.appearance.backgroundPattern, settings.appearance.lowPowerMode]);
 
   useEffect(() => {
     const normalized = query.trim().toLocaleLowerCase();
@@ -437,22 +434,24 @@ export default function App() {
         <div className="app-shell">
           <header className="topbar native-titlebar" data-tauri-drag-region="">
             <div className="topbar-brand">
-              <Tooltip title={preferences.sidebarVisible ? '收起文件面板' : '展开文件面板'}>
+              <Tooltip title={preferences.sidebarVisible ? '收起文件面板' : '展开文件面板'} placement="bottom">
                 <Button
                   type="text"
                   className="brand-button"
                   aria-label={preferences.sidebarVisible ? '收起文件面板' : '展开文件面板'}
                   onClick={() => setPreferences((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }))}
                 >
-                  <motion.span
-                    className="brand-mark"
-                    initial={{ opacity: 0, scale: 0.9, rotate: -10 }}
-                    animate={{ opacity: 1, scale: 1, rotate: -4 }}
-                    whileHover={{ scale: 1.05, rotate: 3 }}
-                  >
-                    <img src="/moni-notes.png" alt="Moni Notes 图标" />
-                  </motion.span>
-                  <span className="brand-name">moni<span>notes</span></span>
+                  <span className="brand-content">
+                    <motion.span
+                      className="brand-mark"
+                      initial={{ opacity: 0, scale: 0.9, rotate: -10 }}
+                      animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                      whileHover={{ scale: 1.05, rotate: 3 }}
+                    >
+                      <img src="/moni-notes.png" alt="Moni Notes 图标" />
+                    </motion.span>
+                    <span className="brand-name">moni<span>notes</span></span>
+                  </span>
                 </Button>
               </Tooltip>
             </div>
@@ -462,7 +461,7 @@ export default function App() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onClear={() => setQuery('')}
-                prefix={<SearchIcon size={18} />}
+                prefix={<Search size={18} />}
                 placeholder="搜索笔记、路径与正文"
                 shadow
                 allowClear
@@ -476,10 +475,10 @@ export default function App() {
               />
             </div>
             <div className="topbar-actions">
-              <Tooltip title={settings.appearance.showRightPanel ? '收起笔记信息' : '显示笔记信息'}>
-                <Button type="text" size="small" icon={<PanelRightIcon size={20} />} aria-label="切换笔记信息栏" aria-pressed={settings.appearance.showRightPanel} onClick={toggleRightPanel} />
+              <Tooltip title="设置" placement="bottom"><Button type="text" size="small" icon={<Settings size={20} />} aria-label="设置" onClick={() => setSettingsOpen(true)} /></Tooltip>
+              <Tooltip title={settings.appearance.showRightPanel ? '收起笔记信息' : '显示笔记信息'} placement="bottom">
+                <Button type="text" size="small" icon={<PanelRight size={20} />} aria-label="切换笔记信息栏" aria-pressed={settings.appearance.showRightPanel} onClick={toggleRightPanel} />
               </Tooltip>
-              <Tooltip title="设置"><Button type="text" size="small" icon={<SettingsIcon size={20} />} aria-label="设置" onClick={() => setSettingsOpen(true)} /></Tooltip>
             </div>
             {nativeWindow ? <WindowControls /> : null}
           </header>
@@ -498,8 +497,22 @@ export default function App() {
                 onSettings={() => setSettingsOpen(true)}
               />
             ) : null}
-            {preferences.sidebarVisible ? (
-              <aside className="workspace-sidebar">
+            <AnimatePresence initial={false}>
+              {preferences.sidebarVisible ? (
+                <motion.div
+                  key="file-panel"
+                  className="left-sidebar-frame"
+                  initial={{ width: 0, marginRight: 0, opacity: 0 }}
+                  animate={{ width: 280, marginRight: 14, opacity: 1 }}
+                  exit={{ width: 0, marginRight: 0, opacity: 0 }}
+                  transition={{ duration: panelMotionDisabled ? 0 : 0.25 }}
+                >
+                  <motion.aside
+                    className="workspace-sidebar"
+                    initial={{ opacity: 0, x: -18 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -12 }}
+                  >
                 {query.trim() ? (
                   <SearchResults
                     query={query.trim()}
@@ -536,10 +549,12 @@ export default function App() {
                   />
                 )}
                 <div className="sidebar-footer">
-                  <Button type="text" size="small" icon={<FolderPlusIcon size={17} />} onClick={() => openDialog('create-vault')}>添加仓库</Button>
+                  <Button type="text" size="small" icon={<FolderPlus size={17} />} onClick={() => openDialog('create-vault')}>添加仓库</Button>
                 </div>
-              </aside>
-            ) : null}
+                  </motion.aside>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
             <AnimatePresence mode="wait" initial={false}>
               {selectedNote && selectedLocation ? (
                 <motion.div
@@ -547,7 +562,8 @@ export default function App() {
                   key={selectedNote.id}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4 }}
+                  exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }}
+                  transition={{ duration: 0.22 }}
                 >
                   <WorkspaceDocument
                     note={selectedNote}
@@ -563,16 +579,16 @@ export default function App() {
                   />
                 </motion.div>
               ) : selectedLocation?.node.kind === 'asset' ? (
-                <motion.div className="document-transition workspace-content" key={selectedLocation.node.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                  <NoData icon={<FileTextIcon size={46} />} title={selectedLocation.node.name} description={`${selectedLocation.node.mediaType} · ${selectedLocation.node.size} 字节`} />
+                <motion.div className="document-transition workspace-content" key={selectedLocation.node.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} transition={{ duration: 0.22 }}>
+                  <NoData icon={<FileText size={46} />} title={selectedLocation.node.name} description={`${selectedLocation.node.mediaType} · ${selectedLocation.node.size} 字节`} />
                 </motion.div>
               ) : (
-                <motion.div className="document-transition workspace-content" key={currentVault ? `empty-${currentVault.id}` : 'empty-workspace'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
+                <motion.div className="document-transition workspace-content" key={currentVault ? `empty-${currentVault.id}` : 'empty-workspace'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} transition={{ duration: 0.22 }}>
                   <NoData
-                    icon={<LeafIcon size={48} />}
-                    title={currentVault ? `${currentVault.name}正在等待新想法` : '创建第一座笔记小岛'}
+                    icon={<Leaf size={48} />}
+                    title={currentVault ? `${currentVault.name}正在等待新想法` : '创建第一座笔记苗圃'}
                     description="新建一篇 Markdown 笔记，直接开始记录。"
-                    extra={<Button type="primary" icon={<PlusIcon size={18} />} onClick={openNewNote}>{currentVault ? '新建笔记' : '添加仓库'}</Button>}
+                    extra={<Button type="primary" icon={<Plus size={18} />} onClick={openNewNote}>{currentVault ? '新建笔记' : '添加仓库'}</Button>}
                   />
                 </motion.div>
               )}
@@ -614,9 +630,9 @@ export default function App() {
           >
             {dialog?.type === 'trash' ? (
               <div className="trash-list">
-                {workspace.trash.length === 0 ? <NoData size="small" variant="simple" title="回收站是空的" description="删除的文件和目录会保留在这里。" /> : workspace.trash.map((entry) => (
+                {workspace.trash.length === 0 ? <NoData size="small" variant="simple" icon={<Trash2 size={32} />} title="回收站是空的" description="删除的文件和目录会保留在这里。" /> : workspace.trash.map((entry) => (
                   <div className="trash-entry" key={entry.id}>
-                    <span className="trash-entry-icon">{entry.node.kind === 'folder' ? <FolderPlusIcon size={19} /> : <FileTextIcon size={19} />}</span>
+                    <span className="trash-entry-icon">{entry.node.kind === 'folder' ? <Folder size={19} /> : <FileText size={19} />}</span>
                     <div><strong>{entry.node.name}</strong><span>{entry.originalPath} · {dayjs(entry.deletedAt).format('MM-DD HH:mm')}</span></div>
                     <Button size="small" onClick={() => restoreTrash(entry.id)}>恢复</Button>
                   </div>

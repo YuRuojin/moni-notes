@@ -2,26 +2,26 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Button, Scrollbar, Tooltip } from 'animal-island-ui';
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CheckIcon,
-  ChevronsDownIcon,
-  ChevronsUpIcon,
-  CopyIcon,
-  CrosshairIcon,
-  FileIcon,
-  FilePlusIcon,
-  FileTextIcon,
-  FolderIcon,
-  FolderOpenIcon,
-  FolderPlusIcon,
-  LeafIcon,
-  MoreHorizontalIcon,
-  PencilIcon,
-  SortAscIcon,
-  TrashIcon,
-  UsersIcon,
-} from 'naive-icons';
+  ArrowUpDown,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
+  Copy,
+  Crosshair,
+  File,
+  FilePlus,
+  FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Leaf,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { listNotes } from '../lib/workspace';
 import type { TreeNode, Vault, VaultType } from '../types';
 
@@ -112,11 +112,11 @@ const actionLabels: Record<TreeAction, string> = {
 };
 
 function ActionIcon({ action }: { action: TreeAction }) {
-  if (action === 'new-note') return <FilePlusIcon size={17} />;
-  if (action === 'new-folder') return <FolderPlusIcon size={17} />;
-  if (action === 'rename') return <PencilIcon size={17} />;
-  if (action === 'copy') return <CopyIcon size={17} />;
-  return <TrashIcon size={17} />;
+  if (action === 'new-note') return <FilePlus size={17} />;
+  if (action === 'new-folder') return <FolderPlus size={17} />;
+  if (action === 'rename') return <Pencil size={17} />;
+  if (action === 'copy') return <Copy size={17} />;
+  return <Trash2 size={17} />;
 }
 
 export function FileTree(props: FileTreeProps) {
@@ -130,11 +130,18 @@ export function FileTree(props: FileTreeProps) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
   const rowHeight = compact ? 34 : 40;
   const rows = useMemo(() => buildRows(vaults, expandedIds, sortMode, showAllFiles), [vaults, expandedIds, sortMode, showAllFiles]);
   const start = Math.max(0, Math.floor(viewport.top / rowHeight) - OVERSCAN);
   const end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / rowHeight) + OVERSCAN);
   const everythingExpanded = allFoldersExpanded(vaults, expandedIds);
+  // 目录树同一时间只有一个可聚焦行：优先键盘焦点，其次选中行，最后首行
+  const focusableId = rows.some((row) => row.id === focusedId)
+    ? focusedId
+    : rows.some((row) => row.id === selectedId)
+      ? selectedId
+      : rows[0]?.id ?? null;
 
   useEffect(() => {
     const element = containerRef.current;
@@ -187,6 +194,23 @@ export function FileTree(props: FileTreeProps) {
     setMenu({ x: Math.min(x, window.innerWidth - 196), y: Math.min(y, window.innerHeight - 280), vaultId, node });
   }
 
+  // 目标行可能还没渲染出来，先滚动到对应位置，等虚拟列表补齐后再聚焦
+  function moveFocus(targetIndex: number) {
+    const target = rows[targetIndex];
+    const container = containerRef.current;
+    if (!target || !container) return;
+    setFocusedId(target.id);
+    const top = targetIndex * rowHeight;
+    if (top < container.scrollTop || top + rowHeight > container.scrollTop + container.clientHeight) {
+      container.scrollTo({ top: Math.max(0, top - container.clientHeight / 2), behavior: 'auto' });
+    }
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        container.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(target.id)}"]`)?.focus();
+      });
+    });
+  }
+
   function actionsFor(node?: TreeNode): TreeAction[] {
     if (!node) return ['new-note', 'new-folder'];
     if (node.kind === 'folder') return ['new-note', 'new-folder', 'rename', 'copy', 'delete'];
@@ -213,10 +237,10 @@ export function FileTree(props: FileTreeProps) {
   return (
     <div className="file-tree-shell">
       <div className="file-tree-toolbar" role="toolbar" aria-label="目录工具">
-        <Tooltip title="新建笔记"><Button type="text" size="small" className="file-tool-button" icon={<FilePlusIcon size={18} />} aria-label="新建笔记" onClick={() => onAction('new-note', activeVaultId)} /></Tooltip>
-        <Tooltip title="新建目录"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlusIcon size={18} />} aria-label="新建目录" onClick={() => onAction('new-folder', activeVaultId)} /></Tooltip>
+        <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={17} />} aria-label="新建笔记" onClick={() => onAction('new-note', activeVaultId)} /></Tooltip>
+        <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={17} />} aria-label="新建目录" onClick={() => onAction('new-folder', activeVaultId)} /></Tooltip>
         <div className="tree-sort-wrapper" onClick={(event) => event.stopPropagation()}>
-          <Tooltip title="排序"><Button type="text" size="small" className="file-tool-button" icon={<SortAscIcon size={18} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
+          <Tooltip title="排序" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<ArrowUpDown size={17} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
           <AnimatePresence>
             {sortMenuOpen ? (
               <motion.div className="tree-sort-menu" initial={{ opacity: 0, scale: 0.96, y: -5 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, y: -3 }}>
@@ -246,7 +270,7 @@ export function FileTree(props: FileTreeProps) {
                         }
                       }}
                     >
-                      {sortMode === option.value ? <CheckIcon size={15} /> : <span className="tree-sort-placeholder" />}
+                      {sortMode === option.value ? <Check size={15} /> : <span className="tree-sort-placeholder" />}
                       <span>{option.label}</span>
                     </div>
                   ))}
@@ -255,15 +279,15 @@ export function FileTree(props: FileTreeProps) {
             ) : null}
           </AnimatePresence>
         </div>
-        <Tooltip title={autoReveal ? '关闭自动定位当前文件' : '自动定位当前文件'}>
-          <Button type="text" size="small" className="file-tool-button" icon={<CrosshairIcon size={18} />} aria-label="自动定位当前文件" aria-pressed={autoReveal} onClick={onToggleAutoReveal} />
+        <Tooltip title={autoReveal ? '关闭自动定位当前文件' : '自动定位当前文件'} placement="bottom">
+          <Button type="text" size="small" className="file-tool-button" icon={<Crosshair size={17} />} aria-label="自动定位当前文件" aria-pressed={autoReveal} onClick={onToggleAutoReveal} />
         </Tooltip>
-        <Tooltip title={everythingExpanded ? '折叠全部目录' : '展开全部目录'}>
+        <Tooltip title={everythingExpanded ? '折叠全部目录' : '展开全部目录'} placement="bottom">
           <Button
             type="text"
             size="small"
             className="file-tool-button"
-            icon={everythingExpanded ? <ChevronsUpIcon size={18} /> : <ChevronsDownIcon size={18} />}
+            icon={everythingExpanded ? <ChevronsUp size={17} /> : <ChevronsDown size={17} />}
             aria-label={everythingExpanded ? '折叠全部目录' : '展开全部目录'}
             onClick={everythingExpanded ? onCollapseAll : onExpandAll}
           />
@@ -295,14 +319,16 @@ export function FileTree(props: FileTreeProps) {
             return (
               <div
                 key={row.key}
+                data-row-id={row.id}
                 className={`tree-row tree-row-${row.type}${isSelected ? ' is-selected' : ''}${isDropTarget ? ' is-drop-target' : ''}`}
                 style={{ height: rowHeight, transform: `translateY(${index * rowHeight}px)`, paddingLeft: row.type === 'node' ? 10 + row.depth * 16 : 10 }}
                 role="treeitem"
                 aria-level={row.type === 'node' ? row.depth + 1 : 1}
                 aria-expanded={row.type === 'node' && row.node.kind === 'note' ? undefined : expanded}
                 aria-selected={isSelected}
-                tabIndex={isSelected ? 0 : -1}
+                tabIndex={row.id === focusableId ? 0 : -1}
                 onClick={() => {
+                  setFocusedId(row.id);
                   if (row.type === 'node') {
                     if (row.node.kind === 'folder') onToggle(row.node.id);
                     else onSelect(row.vault.id, row.node.id);
@@ -320,6 +346,22 @@ export function FileTree(props: FileTreeProps) {
                   }
                   if (event.key === 'ArrowRight' && !expanded) onToggle(row.id);
                   if (event.key === 'ArrowLeft' && expanded) onToggle(row.id);
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    moveFocus(Math.min(rows.length - 1, index + 1));
+                  }
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    moveFocus(Math.max(0, index - 1));
+                  }
+                  if (event.key === 'Home') {
+                    event.preventDefault();
+                    moveFocus(0);
+                  }
+                  if (event.key === 'End') {
+                    event.preventDefault();
+                    moveFocus(rows.length - 1);
+                  }
                 }}
                 draggable={row.type === 'node'}
                 onDragStart={(event) => {
@@ -340,7 +382,7 @@ export function FileTree(props: FileTreeProps) {
               >
                 {row.type === 'group' ? (
                   <>
-                    {expanded ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                     <span className="tree-group-name">{row.group === 'personal' ? '个人空间' : '团队空间'}</span>
                     <span className="tree-count">{vaults.filter((vault) => vault.type === row.group).length}</span>
                   </>
@@ -348,21 +390,21 @@ export function FileTree(props: FileTreeProps) {
                 {row.type === 'vault' ? (
                   <>
                     <span className={`tree-vault-icon is-${row.vault.type}`}>
-                      {row.vault.type === 'personal' ? <LeafIcon size={18} /> : <UsersIcon size={18} />}
+                      {row.vault.type === 'personal' ? <Leaf size={18} /> : <Users size={18} />}
                     </span>
                     <span className="tree-vault-name">{row.vault.name}</span>
                     <span className="tree-count">{listNotes(row.vault.nodes).length}</span>
-                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontalIcon size={17} />} aria-label={`${row.vault.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id)} />
+                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.vault.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id)} />
                   </>
                 ) : null}
                 {row.type === 'node' ? (
                   <>
                     <span className="tree-node-icon">
-                      {row.node.kind === 'folder' ? (expanded ? <FolderOpenIcon size={18} /> : <FolderIcon size={18} />)
-                        : row.node.kind === 'note' ? <FileTextIcon size={17} /> : <FileIcon size={17} />}
+                      {row.node.kind === 'folder' ? (expanded ? <FolderOpen size={18} /> : <Folder size={18} />)
+                        : row.node.kind === 'note' ? <FileText size={18} /> : <File size={18} />}
                     </span>
                     <span className="tree-node-name">{row.node.name}</span>
-                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontalIcon size={16} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id, row.node)} />
+                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id, row.node)} />
                   </>
                 ) : null}
               </div>

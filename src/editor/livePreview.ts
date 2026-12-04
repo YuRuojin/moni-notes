@@ -10,7 +10,7 @@ import {
 } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { markdownSyntaxExtensions } from './syntax';
-import { CheckIcon, ImageIcon } from 'naive-icons';
+import { Check, Image as ImageIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { SyntaxNode, SyntaxNodeRef } from '@lezer/common';
@@ -91,7 +91,7 @@ class TaskWidget extends WidgetType {
     checkbox.setAttribute('aria-checked', String(this.checked));
     checkbox.setAttribute('aria-label', this.checked ? '标记为未完成' : '标记为已完成');
     checkbox.tabIndex = 0;
-    if (this.checked) checkbox.innerHTML = renderToStaticMarkup(createElement(CheckIcon, { size: 13 }));
+    if (this.checked) checkbox.innerHTML = renderToStaticMarkup(createElement(Check, { size: 13, strokeWidth: 3 }));
     const toggle = () => {
       view.dispatch({ changes: { from: this.from, to: this.to, insert: this.checked ? '[ ]' : '[x]' } });
     };

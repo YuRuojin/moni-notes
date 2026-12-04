@@ -16,13 +16,13 @@ tags: [指南, 开始]
 
 # 欢迎来到 Moni Notes
 
-这里是一座安放想法的小岛。选中左侧笔记开始编辑，**输入时就会看到排版效果**。
+这里是一片安放想法的田野。选中左侧笔记开始编辑，**输入时就会看到排版效果**。
 
 > 把光标放进一段文字，Markdown 标记会悄悄出现；移开光标，内容恢复整洁。
 
 ## 今天，记录一点什么？
 
-- [x] 创建自己的第一座笔记小岛
+- [x] 创建自己的第一座笔记苗圃
 - [ ] 写一篇带着 ==高光时刻== 的日记
 - [ ] 试试链接到 [[Markdown 小指南]]
 
@@ -30,7 +30,7 @@ tags: [指南, 开始]
 
 **重要的事**可以说得响亮，*小小的灵感*也值得收藏，~~拖延~~ 删除线也很有趣。
 
-行内代码使用 \`const island = "moni"\`，代码块会保留语法颜色：
+行内代码使用 \`const field = "moni"\`，代码块会保留语法颜色：
 
 \`\`\`ts
 type Note = {
@@ -39,12 +39,12 @@ type Note = {
 };
 
 export const today: Note = {
-  title: "小岛生活",
+  title: "苗圃日常",
   mood: "sunny",
 };
 \`\`\`
 
-> [!TIP] 小岛提示
+> [!TIP] 苗圃提示
 > 使用 [[双向链接]] 把相关联的想法连在一起。点击 WikiLink 即可打开目标笔记。
 
 | 功能 | 操作 | 状态 |
@@ -81,7 +81,7 @@ tags: [指南, Markdown]
 
 ## 链接
 
-访问 [Animal Island UI](https://github.com/guokaigdg/animal-island-ui)，或者打开 [[欢迎上岛]]。
+访问 [Animal Island UI](https://github.com/guokaigdg/animal-island-ui)，或者打开 [[欢迎来到苗圃]]。
 
 ## 代码
 
@@ -95,15 +95,15 @@ tags: [指南, Markdown]
 \`\`\`
 `;
 
-const reading = `# 岛上书店
+const reading = `# 阅读清单
 
 > 阅读不是为了记住所有内容，而是与新的想法相遇。
 
 ## 正在阅读
 
-- [x] 《岛上书店》
-- [ ] 《山茶文具店》
+- [x] 《山茶文具店》
 - [ ] 《献给阿尔吉侬的花束》
+- [ ] 《草木春秋》
 
 ## 摘抄
 
@@ -127,7 +127,7 @@ tags: [日记]
 
 ==傍晚的云像一片温柔的橘子海。==
 
-回到 [[欢迎上岛]] 看看还能做什么。
+回到 [[欢迎来到苗圃]] 看看还能做什么。
 `;
 
 const project = `# Moni Notes 产品手记
@@ -173,7 +173,7 @@ const weekly = `# 每周同步
 
 const ideas = `# 产品灵感
 
-## 像整理小岛一样整理知识
+## 像整理苗圃一样整理知识
 
 每座 Vault 都是一块独立的土地，个人生活与团队协作拥有清楚的边界。
 
@@ -191,13 +191,13 @@ export const initialWorkspace: WorkspaceData = {
   vaults: [
     {
       id: '4a294dca-91e4-4e2e-b75e-66ed699a68b1',
-      name: '我的小岛',
+      name: '我的苗圃',
       type: 'personal',
       description: '记录生活、阅读与灵感',
       nodes: [
-        note('e6b53c18-e7ee-4a23-9a8d-e5241dd698a1', '欢迎上岛', welcome),
+        note('e6b53c18-e7ee-4a23-9a8d-e5241dd698a1', '欢迎来到苗圃', welcome),
         folder('30c008a7-72dc-4f3a-a77c-3314e270a001', '阅读角落', [
-          note('df20fae0-5d62-4d53-b18f-54eb77f05001', '岛上书店', reading),
+          note('df20fae0-5d62-4d53-b18f-54eb77f05001', '阅读清单', reading),
           note('8673954e-f66a-4e59-bca5-32af98b4c001', '每日一页', daily),
         ]),
         folder('d52f37b3-4c75-4e82-b4e6-6608d9f20001', '项目手记', [

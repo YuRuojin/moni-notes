@@ -1,3 +1,8 @@
+.right-panel-frame .right-panel {
+  width: 292px;
+  height: 100%;
+}
+
 .right-panel {
   display: flex;
   flex: 0 0 292px;
@@ -49,13 +54,13 @@
   justify-content: center;
   gap: 5px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   padding: 6px 9px;
   border: 1px solid transparent;
   border-radius: 13px;
   outline: none;
   color: var(--animal-text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
   transition: background-color 0.2s var(--animal-motion-ease), color 0.2s var(--animal-motion-ease);
 }
@@ -78,7 +83,7 @@
 }
 
 .right-panel-count {
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -136,7 +141,7 @@
   padding: 0 12px;
   overflow: hidden;
   color: var(--animal-text-color-secondary);
-  font-size: 11px;
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

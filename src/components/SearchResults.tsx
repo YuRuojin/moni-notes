@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NoData } from 'animal-island-ui';
-import { FileTextIcon, SearchIcon } from 'naive-icons';
+import { FileText, Search } from 'lucide-react';
 import type { SearchResult } from '../types';
 
 interface SearchResultsProps {
@@ -28,7 +28,7 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
   }, []);
 
   if (!searching && results.length === 0) {
-    return <NoData variant="search" size="small" icon={<SearchIcon size={40} />} title="没有找到相关笔记" description={`试试其他关键词，或搜索全部仓库。当前关键词：${query}`} />;
+    return <NoData variant="search" size="small" icon={<Search size={40} />} title="没有找到相关笔记" description={`试试其他关键词，或搜索全部仓库。当前关键词：${query}`} />;
   }
 
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 4);
@@ -58,10 +58,13 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
             style={{ transform: `translateY(${(start + index) * ROW_HEIGHT}px)` }}
             onClick={() => onSelect(result.note.id)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') onSelect(result.note.id);
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onSelect(result.note.id);
+              }
             }}
           >
-            <div className="search-result-title"><FileTextIcon size={16} />{result.note.name}</div>
+            <div className="search-result-title"><FileText size={16} />{result.note.name}</div>
             <div className="search-result-path">{result.vault.name} / {result.path}</div>
             <div className="search-result-snippet">{result.snippet}</div>
           </div>

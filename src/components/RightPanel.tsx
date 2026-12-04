@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Button, NoData, Scrollbar, Tooltip } from 'animal-island-ui';
 import { AnimatePresence, motion } from 'motion/react';
-import { ExternalLinkIcon, FileTextIcon, LinkIcon, ListIcon, PanelRightIcon, ShareIcon } from 'naive-icons';
+import { ExternalLink, FileText, Link2, List, PanelRight, Share2 } from 'lucide-react';
 import { getNodeLocation, listNotes } from '../lib/workspace';
 import { markdownWorker } from '../lib/markdownWorker';
 import { openDocument, subscribeToDocumentUpdates } from '../lib/documentStore';
@@ -89,7 +89,7 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
             </Button>
           ))}
         </div>
-      ) : <NoData size="small" variant="simple" icon={<ListIcon size={36} />} title="这篇笔记还没有小标题" />}
+      ) : <NoData size="small" variant="simple" icon={<List size={36} />} title="这篇笔记还没有小标题" />}
     </Scrollbar>
   );
   const outgoing = (
@@ -99,7 +99,7 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
           {analysis.links.map((link) => (
             <div className="info-link-row" key={`${link.position}-${link.target}`}>
               <Button type="text" size="small" onClick={() => openLink(link)}>
-                {link.kind === 'wiki' ? <LinkIcon size={16} /> : <ExternalLinkIcon size={16} />}
+                {link.kind === 'wiki' ? <Link2 size={16} /> : <ExternalLink size={16} />}
                 <span>{link.label}</span>
               </Button>
               <div className="info-link-meta">
@@ -109,7 +109,7 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
             </div>
           ))}
         </div>
-      ) : <NoData size="small" variant="simple" icon={<LinkIcon size={36} />} title="当前笔记中没有链接" />}
+      ) : <NoData size="small" variant="simple" icon={<Link2 size={36} />} title="当前笔记中没有链接" />}
     </Scrollbar>
   );
   const incoming = (
@@ -119,28 +119,34 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
           {backlinks.map((link) => (
             <div className="info-link-row" key={`${link.note.id}-${link.section}`}>
               <Button type="text" size="small" onClick={() => onOpenNote(link.note.id)}>
-                <FileTextIcon size={16} /><span>{link.note.name}</span>
+                <FileText size={16} /><span>{link.note.name}</span>
               </Button>
               <div className="info-link-meta">{link.section ?? link.path}</div>
             </div>
           ))}
         </div>
-      ) : <NoData size="small" variant="simple" icon={<ShareIcon size={36} />} title="还没有其他笔记链接到这里" />}
+      ) : <NoData size="small" variant="simple" icon={<Share2 size={36} />} title="还没有其他笔记链接到这里" />}
     </Scrollbar>
   );
 
   const tabItems = [
-    { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <ListIcon size={15} />, content: outline },
-    { key: 'links', label: '链接', count: analysis.links.length, icon: <LinkIcon size={15} />, content: outgoing },
-    { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <ShareIcon size={15} />, content: incoming },
+    { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <List size={15} />, content: outline },
+    { key: 'links', label: '链接', count: analysis.links.length, icon: <Link2 size={15} />, content: outgoing },
+    { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <Share2 size={15} />, content: incoming },
   ];
   const activeTab = tabItems.find((item) => item.key === tab) ?? tabItems[0];
 
   return (
-    <aside className="right-panel" aria-label="笔记信息">
+    <motion.aside
+      className="right-panel"
+      aria-label="笔记信息"
+      initial={{ opacity: 0, x: 18 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 12 }}
+    >
       <div className="right-panel-header">
         <strong>笔记信息</strong>
-        <Tooltip title="收起笔记信息"><Button type="text" size="small" icon={<PanelRightIcon size={18} />} aria-label="收起笔记信息" onClick={onClose} /></Tooltip>
+        <Tooltip title="收起笔记信息" placement="bottom"><Button type="text" size="small" icon={<PanelRight size={18} />} aria-label="收起笔记信息" onClick={onClose} /></Tooltip>
       </div>
       <div className="right-panel-tabs">
         <div className="right-panel-tablist" role="tablist" aria-label="笔记信息分类">
@@ -187,6 +193,6 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
           </motion.div>
         </AnimatePresence>
       </div>
-    </aside>
+    </motion.aside>
   );
 }

@@ -3,23 +3,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
   min-width: 140px;
   min-height: 40px;
-  padding: 8px 13px;
-  border: 1.5px solid var(--animal-border-color-light);
-  border-radius: 14px;
-  background: var(--animal-bg-color);
+  padding: 0 16px;
+  border: none;
+  border-radius: 50px;
+  background: var(--moni-field-bg);
+  box-shadow: 0 3px 0 0 var(--moni-field-shadow);
   color: var(--animal-text-color);
   font-family: var(--animal-font-family);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: border-color 0.2s var(--animal-motion-ease), background-color 0.2s var(--animal-motion-ease), transform 0.2s var(--animal-motion-ease);
+  transition: box-shadow 0.2s var(--animal-motion-ease), background-color 0.2s var(--animal-motion-ease);
 }
 
 .animated-select-trigger:hover {
-  border-color: var(--animal-primary-color);
-  background: var(--animal-primary-color-bg);
+  box-shadow: 0 3px 0 0 var(--moni-field-shadow-hover);
 }
 
 .animated-select-trigger:focus-visible {
@@ -28,22 +29,25 @@
 }
 
 .animated-select-trigger[data-state='open'] {
-  border-color: var(--animal-primary-color);
-  background: var(--animal-primary-color-bg);
+  box-shadow: 0 3px 0 0 var(--moni-focus-ring), 0 0 0 3px var(--moni-focus-glow);
 }
 
 .animated-select-trigger[data-disabled] {
-  opacity: 0.5;
+  box-shadow: none;
+  background: var(--moni-field-disabled);
+  color: var(--animal-text-color-disabled);
   cursor: not-allowed;
 }
 
 .animated-select-arrow {
   display: inline-flex;
   flex-shrink: 0;
-  transition: transform 0.2s var(--animal-motion-ease);
+  color: var(--animal-text-color-secondary);
+  transition: transform 0.2s var(--animal-motion-ease), color 0.2s var(--animal-motion-ease);
 }
 
 .animated-select-trigger[data-state='open'] .animated-select-arrow {
+  color: var(--animal-primary-color-active);
   transform: rotate(180deg);
 }
 
@@ -52,9 +56,9 @@
   min-width: var(--radix-select-trigger-width);
   max-width: calc(100vw - 24px);
   overflow: hidden;
-  border: 1.5px solid var(--animal-warning-color);
+  border: 1.5px solid var(--moni-panel-border);
   border-radius: 18px;
-  background: var(--animal-warning-color-bg);
+  background: var(--animal-bg-color);
   box-shadow: var(--animal-shadow-lg);
   color: var(--animal-text-color);
   transform-origin: var(--radix-select-content-transform-origin);
@@ -112,7 +116,7 @@
   align-items: center;
   justify-content: center;
   min-height: 28px;
-  color: var(--animal-text-color);
+  color: var(--animal-text-color-secondary);
   cursor: default;
 }
 

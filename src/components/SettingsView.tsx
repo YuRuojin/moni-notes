@@ -1,20 +1,21 @@
-import { cloneElement, isValidElement, useId, useState, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { CloudIcon, FilesIcon, PaletteIcon, PencilIcon } from 'naive-icons';
+import { Cloud, Files, Palette, Pencil } from 'lucide-react';
 import { motion } from 'motion/react';
 import './SettingsView.css';
 import { AnimatedSelect } from './AnimatedSelect';
 import { getSyncSettings, type AppSettings, type AppearanceSettings, type EditorSettings, type FileSettings, type SyncSettings } from '../settings/model';
+import { getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from '../themes';
 import type { Vault } from '../types';
 
 type SettingsSection = 'editor' | 'files' | 'appearance' | 'sync';
 type ConnectionState = { status: 'idle' | 'testing' | 'success' | 'error'; message: string };
 
 const sections = [
-  { key: 'editor' as const, label: '编辑器', icon: <PencilIcon size={18} /> },
-  { key: 'files' as const, label: '文件与链接', icon: <FilesIcon size={18} /> },
-  { key: 'appearance' as const, label: '外观', icon: <PaletteIcon size={18} /> },
-  { key: 'sync' as const, label: '同步', icon: <CloudIcon size={18} /> },
+  { key: 'editor' as const, label: '编辑器', icon: <Pencil size={18} /> },
+  { key: 'files' as const, label: '文件与链接', icon: <Files size={18} /> },
+  { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
+  { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
 
 function SettingRow({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
@@ -47,6 +48,8 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
   const [section, setSection] = useState<SettingsSection>('editor');
   const [syncVaultId, setSyncVaultId] = useState(vaults[0]?.id ?? '');
   const [connection, setConnection] = useState<Record<string, ConnectionState>>({});
+  useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
+  const themeOptions = listThemes().map((theme) => ({ key: theme.id, label: theme.label }));
   const syncVault = vaults.find((vault) => vault.id === syncVaultId) ?? vaults[0];
   const sync = syncVault ? getSyncSettings(settings, syncVault.id, syncVault.type === 'team') : null;
   const connectionState = syncVault ? connection[syncVault.id] ?? { status: 'idle' as const, message: '' } : null;
@@ -114,19 +117,28 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
 
   return (
     <div className="settings-layout">
-      <div className="settings-nav" role="tablist" aria-label="设置分类">
-        {sections.map((item) => (
+      <div className="settings-nav" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+        {sections.map((item, index) => (
           <div
             key={item.key}
+            id={`settings-tab-${item.key}`}
             className={`settings-nav-item${section === item.key ? ' is-active' : ''}`}
             role="tab"
             aria-selected={section === item.key}
+            aria-controls={`settings-panel-${item.key}`}
             tabIndex={section === item.key ? 0 : -1}
             onClick={() => setSection(item.key)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault();
                 setSection(item.key);
+              }
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                const nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + sections.length) % sections.length;
+                setSection(sections[nextIndex].key);
+                const target = event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined;
+                target?.focus();
               }
             }}
           >
@@ -135,7 +147,7 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
         ))}
       </div>
       <Scrollbar className="settings-scroll" height="100%" thumbColor="var(--animal-primary-color-active)" thumbSize={9}>
-        <AnimatePresenceContent key={section}>
+        <SettingsContent key={section} section={section}>
           {section === 'editor' ? (
             <>
               <SectionHeading title="编辑器" description="调整输入、排版和 Markdown 编辑行为。" />
@@ -175,8 +187,8 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
               <SettingRow title="基础颜色">
                 <AnimatedSelect value={settings.appearance.theme} onChange={(theme) => updateAppearance({ theme: theme as AppearanceSettings['theme'] })} options={[{ key: 'system', label: '跟随系统' }, { key: 'light', label: '浅色' }, { key: 'dark', label: '深色' }]} aria-label="基础颜色" />
               </SettingRow>
-              <SettingRow title="主题强调色">
-                <AnimatedSelect value={settings.appearance.accent} onChange={(accent) => updateAppearance({ accent: accent as AppearanceSettings['accent'] })} options={[{ key: 'mint', label: '清爽薄荷' }, { key: 'coral', label: '温暖珊瑚' }, { key: 'forest', label: '森林新绿' }]} aria-label="主题强调色" />
+              <SettingRow title="主题">
+                <AnimatedSelect value={settings.appearance.accent} onChange={(accent) => updateAppearance({ accent })} options={themeOptions} aria-label="主题" />
               </SettingRow>
               <SettingRow title="界面密度">
                 <AnimatedSelect value={settings.appearance.density} onChange={(density) => updateAppearance({ density: density as AppearanceSettings['density'] })} options={[{ key: 'comfortable', label: '舒适' }, { key: 'compact', label: '紧凑' }]} aria-label="界面密度" />
@@ -220,12 +232,24 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
               {connectionState.message ? <div className={`sync-test-result is-${connectionState.status}`} role="status">{connectionState.message}</div> : null}
             </>
           ) : null}
-        </AnimatePresenceContent>
+        </SettingsContent>
       </Scrollbar>
     </div>
   );
 }
 
-function AnimatePresenceContent({ children }: { children: ReactNode }) {
-  return <motion.div className="settings-content" initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>{children}</motion.div>;
+function SettingsContent({ section, children }: { section: SettingsSection; children: ReactNode }) {
+  return (
+    <motion.div
+      className="settings-content"
+      id={`settings-panel-${section}`}
+      role="tabpanel"
+      aria-labelledby={`settings-tab-${section}`}
+      initial={{ opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      {children}
+    </motion.div>
+  );
 }

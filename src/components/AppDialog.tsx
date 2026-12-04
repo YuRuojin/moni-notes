@@ -1,7 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Button } from 'animal-island-ui';
-import { CloseIcon } from 'naive-icons';
+import { X } from 'lucide-react';
 import './AppDialog.css';
 
 interface AppDialogProps {
@@ -40,7 +40,7 @@ export function AppDialog({ open, title, description, size = 'default', footer, 
             {footer ? <div className="app-dialog-footer">{footer}</div> : null}
           </div>
           <Dialog.Close asChild>
-            <Button type="primary" className="app-dialog-close" icon={<CloseIcon size={20} />} aria-label={`关闭${title}`} />
+            <Button type="primary" className="app-dialog-close" icon={<X size={20} />} aria-label={`关闭${title}`} />
           </Dialog.Close>
         </Dialog.Content>
       </Dialog.Portal>
