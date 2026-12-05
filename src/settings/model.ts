@@ -42,18 +42,25 @@ export interface SyncSettings {
   serverUrl: string;
   deviceName: string;
   requireTls: boolean;
+  teamId: string;
+}
+
+export interface ShortcutSettings {
+  bindings: Record<string, string[]>;
+  updatedAt: string | null;
 }
 
 export interface AppSettings {
-  version: 1;
+  version: 2;
   editor: EditorSettings;
   files: FileSettings;
   appearance: AppearanceSettings;
   sync: Record<string, SyncSettings>;
+  shortcuts: ShortcutSettings;
 }
 
 export const defaultSettings: AppSettings = {
-  version: 1,
+  version: 2,
   editor: {
     mode: 'live',
     lineNumbers: false,
@@ -85,21 +92,30 @@ export const defaultSettings: AppSettings = {
     lowPowerMode: false,
   },
   sync: {},
+  shortcuts: { bindings: {}, updatedAt: null },
 };
 
-const SETTINGS_KEY = 'moni-notes.settings.v1';
+export const SETTINGS_KEY = 'moni-notes.settings.v1';
+
+export function normalizeSettings(value: Partial<AppSettings> & { version?: number }): AppSettings {
+  if (!value || typeof value !== 'object') throw new Error('设置格式无效。');
+  return {
+    version: 2,
+    editor: { ...defaultSettings.editor, ...value.editor },
+    files: { ...defaultSettings.files, ...value.files },
+    appearance: { ...defaultSettings.appearance, ...value.appearance },
+    sync: value.sync ?? {},
+    shortcuts: {
+      bindings: { ...value.shortcuts?.bindings },
+      updatedAt: value.shortcuts?.updatedAt ?? null,
+    },
+  };
+}
 
 export function loadSettings(): AppSettings {
   const stored = localStorage.getItem(SETTINGS_KEY);
   if (!stored) return structuredClone(defaultSettings);
-  const settings = JSON.parse(stored) as Partial<AppSettings>;
-  return {
-    version: 1,
-    editor: { ...defaultSettings.editor, ...settings.editor },
-    files: { ...defaultSettings.files, ...settings.files },
-    appearance: { ...defaultSettings.appearance, ...settings.appearance },
-    sync: settings.sync ?? {},
-  };
+  return normalizeSettings(JSON.parse(stored) as Partial<AppSettings>);
 }
 
 export function saveSettings(settings: AppSettings) {
@@ -107,10 +123,12 @@ export function saveSettings(settings: AppSettings) {
 }
 
 export function getSyncSettings(settings: AppSettings, vaultId: string, team: boolean): SyncSettings {
-  return settings.sync[vaultId] ?? {
+  const defaults: SyncSettings = {
     mode: team ? 'teamServer' : 'localOnly',
     serverUrl: '',
     deviceName: '我的设备',
     requireTls: true,
+    teamId: '',
   };
+  return { ...defaults, ...settings.sync[vaultId] };
 }

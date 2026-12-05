@@ -24,10 +24,10 @@ WebDAV 仅作为独立导入与备份适配器，不承担实时同步和多人�
 
 ## 个人与团队同步隔离
 
-每个 Vault 拥有独立 `SyncProfile`，包含 `vaultId`、模式、服务器地址、账号、设备标识和暂停状态。
+每个 Vault 拥有独立 `SyncProfile`，包含 `vaultId`、模式、服务器地址、账号、设备标识、可选 `teamId` 和暂停状态。团队身份持久保存，网络状态与暂停状态不得修改 `teamId`。
 
 - `SYNC-ISO-001` 个人 Vault 使用 `localOnly` 或 `personalServer`。
-- `SYNC-ISO-002` 团队 Vault 使用 `teamServer`，阶段二只开放团队创建者在自己的设备之间同步。
+- `SYNC-ISO-002` 团队 Vault 可以使用 `localOnly` 保留本地缓存；启用 `teamServer` 必须填写 `teamId`，阶段二只开放团队创建者在自己的设备之间同步。
 - `SYNC-ISO-003` 每个 Vault 独立维护连接、凭据、发送队列、状态向量、附件队列、冲突和错误。
 - `SYNC-ISO-004` 任意 Vault 的暂停或故障不得阻塞其他 Vault。
 - `SYNC-ISO-005` 文档公开状态不改变私有同步链路。
@@ -118,7 +118,7 @@ WebDAV 仅作为独立导入与备份适配器，不承担实时同步和多人�
 阶段二末必须交付：
 
 - Vault 创建、打开和挂载。
-- 个人与团队分组及显示设置。
+- Vault 平铺列表、身份图标及显示设置。
 - 目录树和文件操作。
 - CodeMirror 实时编辑。
 - 中文输入法与系统软键盘。

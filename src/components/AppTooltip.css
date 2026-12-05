@@ -1,0 +1,32 @@
+.app-tooltip {
+  z-index: 5000;
+  max-width: min(260px, calc(100vw - 20px));
+  padding: 7px 11px;
+  border: 1px solid var(--moni-tooltip-border, var(--animal-border-color-light));
+  border-radius: 10px;
+  background: var(--moni-tooltip-bg);
+  box-shadow: var(--animal-shadow-lg);
+  color: var(--moni-tooltip-text);
+  font-family: var(--animal-font-family);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  user-select: none;
+  animation: app-tooltip-in 0.15s var(--animal-motion-ease);
+}
+
+.app-tooltip-arrow {
+  fill: var(--moni-tooltip-bg);
+}
+
+@keyframes app-tooltip-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tooltip {
+    animation: none;
+  }
+}

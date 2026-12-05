@@ -1,8 +1,12 @@
 export type VaultType = 'personal' | 'team';
+export type VaultAvailability = 'available' | 'permissionRequired' | 'missing' | 'invalid' | 'busy';
 
 interface BaseNode {
   id: string;
+  vaultId: string;
   name: string;
+  path: string;
+  revision: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -30,6 +34,11 @@ export interface Vault {
   name: string;
   type: VaultType;
   description: string;
+  rootPath: string;
+  mounted: boolean;
+  availability: VaultAvailability;
+  treeRevision: number;
+  scanErrors: string[];
   nodes: TreeNode[];
 }
 
@@ -39,12 +48,18 @@ export interface TrashEntry {
   originalPath: string;
   deletedAt: string;
   node: TreeNode;
+  storagePath: string;
 }
 
 export interface WorkspaceData {
-  version: 1;
+  version: 2;
   vaults: Vault[];
   trash: TrashEntry[];
+}
+
+export interface TreeTarget {
+  vaultId: string;
+  nodeId: string;
 }
 
 export interface NodeLocation {
@@ -61,4 +76,40 @@ export interface SearchResult {
   snippet: string;
 }
 
-export type SaveStatus = 'saved' | 'saving';
+export interface TreeChange {
+  kind: 'upsert' | 'remove';
+  node?: TreeNode;
+  parentId?: string | null;
+  nodeId?: string;
+}
+
+export interface VaultChangeEvent {
+  vaultId: string;
+  changes: TreeChange[];
+  treeRevision: number;
+  operationId: string;
+}
+
+export interface NodeOperationResult extends VaultChangeEvent {
+  selectedId: string | null;
+  trashEntry: TrashEntry | null;
+}
+
+export interface VaultInspection {
+  rootPath: string;
+  state: 'new' | 'valid' | 'invalid';
+  vaultId: string | null;
+  name: string | null;
+  type: VaultType | null;
+  message: string | null;
+}
+
+export interface DocumentSnapshot {
+  note: NoteNode;
+  content: string;
+  revision: number;
+  updatedAt: string;
+  operationId: string;
+}
+
+export type SaveStatus = 'saved' | 'saving' | 'error';

@@ -16,7 +16,7 @@ Status: proposed
 
 React 不保存正文，也不接收逐字状态更新。文件、网络、索引和加密运行在 Rust 后台线程；目录与列表虚拟化；主题使用预编译设计令牌；插件逻辑运行在 Web Worker，插件视图运行在沙箱 iframe。
 
-完整功能与验收分别记录在[单机客户端 PRD](../../../../docs/prds/003-local-client.md)、[同步与鸿蒙 PRD](../../../../docs/prds/004-sync-and-harmonyos.md)和[扩展与性能 PRD](../../../../docs/prds/006-extensibility-and-performance.md)。
+完整功能与验收分别记录在[单机客户端 PRD](../../../../docs/prds/003-local-client.md)、[本地仓库与统一交互 PRD](../../../../docs/prds/007-local-vault-context-menu-and-shortcuts.md)、[同步与鸿蒙 PRD](../../../../docs/prds/004-sync-and-harmonyos.md)和[扩展与性能 PRD](../../../../docs/prds/006-extensibility-and-performance.md)。
 
 ## 关键时序
 

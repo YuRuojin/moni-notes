@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
 import { Compartment, EditorState } from '@codemirror/state';
 import {
   EditorView,
@@ -15,18 +15,29 @@ import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import { tags } from '@lezer/highlight';
-import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
+import { yCollab } from 'y-codemirror.next';
 import type * as Y from 'yjs';
 import { openDocument } from '../lib/documentStore';
 import type { NoteNode } from '../types';
 import type { AppSettings } from '../settings/model';
 import { livePreview, markdownSyntaxExtensions } from './livePreview';
 import { runEditorCommand, type EditorCommand } from './commands';
+import { bindingsFor, type CommandId } from '../commands/registry';
+import { editorScrollbar } from './editorScrollbar';
+import './editorScrollbar.css';
+import 'katex/dist/katex.min.css';
 
 export interface MarkdownEditorHandle {
   execute: (command: EditorCommand) => void;
   undo: () => void;
   redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  hasSelection: () => boolean;
+  selectedText: () => string;
+  deleteSelection: () => void;
+  replaceSelection: (text: string) => void;
+  selectAll: () => void;
   focus: () => void;
   reveal: (position: number) => void;
 }
@@ -35,6 +46,8 @@ interface MarkdownEditorProps {
   note: NoteNode;
   settings: AppSettings;
   onWikiLink: (target: string) => void;
+  onPasteFiles: (files: File[]) => Promise<void>;
+  scrollbarRail: RefObject<HTMLDivElement | null>;
 }
 
 const highlightStyle = HighlightStyle.define([
@@ -77,8 +90,23 @@ const editorTheme = EditorView.theme({
   },
 });
 
+function codeMirrorBinding(binding: string) {
+  return binding.split('+').map((part) => part.length === 1 ? part.toLowerCase() : part).join('-');
+}
+
+function configuredCommandKeymap(settings: AppSettings, execute: (command: CommandId) => void) {
+  const commands: CommandId[] = ['editor.undo', 'editor.redo', 'editor.bold', 'editor.italic', 'editor.link'];
+  return commands.flatMap((command) => bindingsFor(settings, command).map((binding) => ({
+    key: codeMirrorBinding(binding),
+    run: () => {
+      execute(command);
+      return true;
+    },
+  })));
+}
+
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor(
-  { note, settings, onWikiLink },
+  { note, settings, onWikiLink, onPasteFiles, scrollbarRail },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -99,6 +127,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   wikiLinkHandler.current = onWikiLink;
   settingsRef.current = settings;
 
+  function executeConfiguredCommand(command: CommandId) {
+    if (command === 'editor.undo') undoManagerRef.current?.undo();
+    else if (command === 'editor.redo') undoManagerRef.current?.redo();
+    else if (viewRef.current) runEditorCommand(viewRef.current, command.replace('editor.', '') as EditorCommand, settingsRef.current.files.useWikiLinks);
+    viewRef.current?.focus();
+  }
+
   useImperativeHandle(ref, () => ({
     execute(command) {
       if (viewRef.current) runEditorCommand(viewRef.current, command, settingsRef.current.files.useWikiLinks);
@@ -110,6 +145,40 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     redo() {
       undoManagerRef.current?.redo();
       viewRef.current?.focus();
+    },
+    canUndo() {
+      return undoManagerRef.current?.canUndo() ?? false;
+    },
+    canRedo() {
+      return undoManagerRef.current?.canRedo() ?? false;
+    },
+    hasSelection() {
+      const view = viewRef.current;
+      return view ? !view.state.selection.main.empty : false;
+    },
+    selectedText() {
+      const view = viewRef.current;
+      if (!view) return '';
+      const range = view.state.selection.main;
+      return view.state.sliceDoc(range.from, range.to);
+    },
+    deleteSelection() {
+      const view = viewRef.current;
+      if (!view || view.state.selection.main.empty) return;
+      view.dispatch(view.state.replaceSelection(''));
+      view.focus();
+    },
+    replaceSelection(text) {
+      const view = viewRef.current;
+      if (!view) throw new Error('编辑器尚未准备好。');
+      view.dispatch(view.state.replaceSelection(text));
+      view.focus();
+    },
+    selectAll() {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({ selection: { anchor: 0, head: view.state.doc.length } });
+      view.focus();
     },
     focus() {
       viewRef.current?.focus();
@@ -145,9 +214,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
           },
         }) : []),
         parts.brackets.reconfigure(current.autoCloseBrackets ? closeBrackets() : []),
-        parts.preview.reconfigure(current.mode === 'live' ? livePreview((target) => wikiLinkHandler.current(target)) : []),
+        parts.preview.reconfigure(current.mode === 'live' ? livePreview((target) => wikiLinkHandler.current(target), { vaultId: note.vaultId, noteId: note.id }) : []),
         parts.keys.reconfigure(keymap.of([
-          ...yUndoManagerKeymap,
+          ...configuredCommandKeymap(settingsRef.current, executeConfiguredCommand),
           ...(current.smartLists ? markdownKeymap : []),
           ...(current.autoCloseBrackets ? closeBracketsKeymap : []),
           indentWithTab,
@@ -156,18 +225,20 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         parts.spellcheck.reconfigure(EditorView.contentAttributes.of({ spellcheck: String(current.spellcheck), 'aria-label': `${note.name} 正文` })),
       ],
     });
-  }, [settings.editor]);
+  }, [settings.editor, settings.shortcuts]);
 
   useEffect(() => {
     let disposed = false;
     let view: EditorView | null = null;
     void openDocument(note).then((session) => {
-      if (disposed || !hostRef.current) return;
+      const host = hostRef.current;
+      const rail = scrollbarRail.current;
+      if (disposed || !host || !rail) return;
       const current = settingsRef.current.editor;
       const parts = compartments.current;
       undoManagerRef.current = session.undoManager;
       view = new EditorView({
-        parent: hostRef.current,
+        parent: host,
         state: EditorState.create({
           doc: session.text.toString(),
           selection: { anchor: 0 },
@@ -188,15 +259,25 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
             markdown({ extensions: markdownSyntaxExtensions }),
             syntaxHighlighting(highlightStyle),
             editorTheme,
-            parts.preview.of(current.mode === 'live' ? livePreview((target) => wikiLinkHandler.current(target)) : []),
+            editorScrollbar(host, rail),
+            parts.preview.of(current.mode === 'live' ? livePreview((target) => wikiLinkHandler.current(target), { vaultId: note.vaultId, noteId: note.id }) : []),
             parts.keys.of(keymap.of([
-              ...yUndoManagerKeymap,
+              ...configuredCommandKeymap(settingsRef.current, executeConfiguredCommand),
               ...(current.smartLists ? markdownKeymap : []),
               ...(current.autoCloseBrackets ? closeBracketsKeymap : []),
               indentWithTab,
               ...defaultKeymap,
             ])),
             parts.spellcheck.of(EditorView.contentAttributes.of({ spellcheck: String(current.spellcheck), 'aria-label': `${note.name} 正文` })),
+            EditorView.domEventHandlers({
+              paste(event) {
+                const files = Array.from(event.clipboardData?.files ?? []);
+                if (!files.length) return false;
+                event.preventDefault();
+                void onPasteFiles(files);
+                return true;
+              },
+            }),
             yCollab(session.text, null, { undoManager: session.undoManager }),
           ],
         }),
@@ -215,6 +296,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     <div
       className="markdown-editor"
       ref={hostRef}
+      data-menu-context="editor"
+      data-shortcut-scope="editor"
+      data-document-id={note.id}
       style={{ '--moni-editor-font-size': `${settings.editor.fontSize}px` } as React.CSSProperties}
     />
   );

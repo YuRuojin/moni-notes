@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import { Button, NoData, Scrollbar, Tooltip } from 'animal-island-ui';
+import { Button, NoData, Scrollbar } from 'animal-island-ui';
+import { AppTooltip as Tooltip } from './AppTooltip';
 import { AnimatePresence, motion } from 'motion/react';
 import { ExternalLink, FileText, Link2, List, PanelRight, Share2 } from 'lucide-react';
 import { getNodeLocation, listNotes } from '../lib/workspace';
@@ -32,7 +33,7 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
   const [backlinks, setBacklinks] = useState<Backlink[]>([]);
   const [tab, setTab] = useState('outline');
   const tabPrefix = `note-info-${useId().replace(/:/g, '')}`;
-  const noteNames = new Set(listNotes(vault.nodes).map((item) => item.name));
+  const notesByName = new Map(listNotes(vault.nodes).map((item) => [item.name, item.id]));
 
   useEffect(() => {
     let active = true;
@@ -84,7 +85,18 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
       {analysis.headings.length ? (
         <div className="outline-list">
           {analysis.headings.map((heading) => (
-            <Button key={heading.id} type="text" size="small" block onClick={() => onReveal(heading.position)}>
+            <Button
+              key={heading.id}
+              type="text"
+              size="small"
+              block
+              data-menu-context="outline"
+              data-position={heading.position}
+              data-text={heading.text}
+              data-note-id={note.id}
+              data-vault-id={vault.id}
+              onClick={() => onReveal(heading.position)}
+            >
               <span style={{ paddingLeft: (heading.level - 1) * 12 }}>H{heading.level} · {heading.text || '未命名标题'}</span>
             </Button>
           ))}
@@ -97,14 +109,24 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
       {analysis.links.length ? (
         <div className="link-list">
           {analysis.links.map((link) => (
-            <div className="info-link-row" key={`${link.position}-${link.target}`}>
+            <div
+              className="info-link-row"
+              key={`${link.position}-${link.target}`}
+              data-menu-context="link"
+              data-link-target={link.target}
+              data-link-kind={link.kind === 'wiki' ? 'wiki' : 'external'}
+              data-note-id={link.kind === 'wiki' ? notesByName.get(link.target) : undefined}
+              data-vault-id={vault.id}
+              data-text={link.label}
+              data-markdown={link.kind === 'wiki' ? `[[${link.target}]]` : `[${link.label}](${link.target})`}
+            >
               <Button type="text" size="small" onClick={() => openLink(link)}>
                 {link.kind === 'wiki' ? <Link2 size={16} /> : <ExternalLink size={16} />}
                 <span>{link.label}</span>
               </Button>
               <div className="info-link-meta">
                 <span>{link.section ?? '正文开头'}</span>
-                {link.kind === 'wiki' && !noteNames.has(link.target) ? <span className="missing-link">未创建</span> : null}
+                {link.kind === 'wiki' && !notesByName.has(link.target) ? <span className="missing-link">未创建</span> : null}
               </div>
             </div>
           ))}
@@ -117,7 +139,14 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
       {backlinks.length ? (
         <div className="link-list">
           {backlinks.map((link) => (
-            <div className="info-link-row" key={`${link.note.id}-${link.section}`}>
+            <div
+              className="info-link-row"
+              key={`${link.note.id}-${link.section}`}
+              data-menu-context="backlink"
+              data-note-id={link.note.id}
+              data-node-id={link.note.id}
+              data-vault-id={vault.id}
+            >
               <Button type="text" size="small" onClick={() => onOpenNote(link.note.id)}>
                 <FileText size={16} /><span>{link.note.name}</span>
               </Button>

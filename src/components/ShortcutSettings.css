@@ -1,0 +1,145 @@
+.shortcut-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.shortcut-settings-intro > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shortcut-settings-intro p {
+  margin: 6px 0 0;
+  color: var(--animal-text-color-secondary);
+  font-size: 13px;
+}
+
+.shortcut-fixed-panel {
+  padding: 12px 14px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 14px;
+  background: var(--animal-bg-layout, #f7f7f2);
+}
+
+.shortcut-fixed-panel > div {
+  display: flex;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.shortcut-fixed-panel span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--animal-text-color-secondary);
+  font-size: 12px;
+}
+
+.shortcut-fixed-panel kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 6px;
+  background: var(--animal-bg-container, #fff);
+  color: var(--animal-text-color);
+  font-family: inherit;
+}
+
+.shortcut-command-list {
+  overflow: hidden;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 14px;
+}
+
+.shortcut-command-row {
+  display: flex;
+  min-height: 62px;
+  padding: 10px 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  border-bottom: 1px solid var(--animal-border-color-light);
+}
+
+.shortcut-command-row:last-child {
+  border-bottom: 0;
+}
+
+.shortcut-command-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shortcut-command-copy span {
+  overflow: hidden;
+  color: var(--animal-text-color-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut-binding-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.shortcut-binding {
+  min-width: 92px;
+  min-height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 9px;
+  background: var(--animal-bg-container, #fff);
+  color: var(--animal-text-color);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shortcut-binding:hover,
+.shortcut-binding:focus-visible {
+  outline: 2px solid var(--animal-primary-color);
+  outline-offset: 1px;
+}
+
+.shortcut-binding.is-recording {
+  border-color: var(--animal-primary-color-active);
+  background: var(--animal-primary-color-bg);
+  color: var(--animal-primary-color-active);
+}
+
+.shortcut-error,
+.shortcut-conflict {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--animal-danger-color-bg, #fff0ed);
+  color: var(--animal-danger-color, #b7483e);
+}
+
+.shortcut-conflict p {
+  margin: 6px 0 10px;
+}
+
+.shortcut-conflict > div,
+.shortcut-reset-all {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.shortcut-reset-all > span {
+  margin-right: auto;
+  color: var(--animal-text-color-secondary);
+  font-size: 13px;
+}

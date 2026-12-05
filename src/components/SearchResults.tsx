@@ -55,6 +55,11 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
             key={result.note.id}
             role="button"
             tabIndex={0}
+            data-menu-context="search-result"
+            data-shortcut-scope="tree"
+            data-vault-id={result.vault.id}
+            data-node-id={result.note.id}
+            data-note-id={result.note.id}
             style={{ transform: `translateY(${(start + index) * ROW_HEIGHT}px)` }}
             onClick={() => onSelect(result.note.id)}
             onKeyDown={(event) => {

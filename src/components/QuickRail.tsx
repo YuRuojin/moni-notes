@@ -1,4 +1,5 @@
-import { Button, Tooltip } from 'animal-island-ui';
+import { Button } from 'animal-island-ui';
+import { AppTooltip as Tooltip } from './AppTooltip';
 import { Files, Search, Settings, Trash2 } from 'lucide-react';
 
 interface QuickRailProps {

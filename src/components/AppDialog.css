@@ -10,42 +10,60 @@
 }
 
 .app-dialog-overlay[data-state='closed'] {
+  pointer-events: none;
   animation: app-dialog-fade-out 0.18s var(--animal-motion-ease);
 }
 
 .app-dialog {
   position: fixed;
-  top: 50%;
-  left: 50%;
+  inset: 0;
   z-index: 2001;
-  width: min(540px, calc(100vw - 80px));
-  max-height: calc(100dvh - 80px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 24px;
   outline: none;
-  transform: translate(-50%, -50%);
+  pointer-events: none;
 }
 
-.app-dialog[data-state='open'] {
+.app-dialog-frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(540px, 100%);
+  max-width: 100%;
+  max-height: calc(100dvh - 64px);
+  min-width: 0;
+  pointer-events: auto;
+  transform-origin: center;
+}
+
+.app-dialog[data-state='open'] .app-dialog-frame {
   animation: app-dialog-in 0.25s var(--animal-motion-ease);
 }
 
-.app-dialog[data-state='closed'] {
-  animation: app-dialog-out 0.18s var(--animal-motion-ease);
+.app-dialog[data-state='closed'] .app-dialog-frame {
+  pointer-events: none;
+  animation: app-dialog-out 0.18s var(--animal-motion-ease) both;
 }
 
-.app-dialog-settings {
-  width: min(1120px, calc(100vw - 96px));
-  height: min(760px, calc(100dvh - 96px));
+.app-dialog-settings .app-dialog-frame {
+  width: min(1120px, 100%);
+  height: min(760px, calc(100dvh - 64px));
 }
 
-/* 气泡外形只裁切背景层，内容永远不会被异形边缘切掉 */
 .app-dialog-bubble {
   position: relative;
   isolation: isolate;
   display: flex;
+  flex: 1;
   flex-direction: column;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
   max-height: inherit;
-  padding: 46px 50px 34px;
+  padding: 42px 44px 30px;
 }
 
 .app-dialog-bubble::before {
@@ -59,7 +77,7 @@
 
 .app-dialog-settings .app-dialog-bubble {
   height: 100%;
-  padding: clamp(48px, 7vh, 64px) clamp(48px, 9vw, 112px) clamp(52px, 8vh, 68px);
+  padding: clamp(44px, 7vh, 60px) clamp(36px, 6vw, 72px) clamp(42px, 7vh, 58px);
 }
 
 .app-dialog-clip {
@@ -69,42 +87,73 @@
   pointer-events: none;
 }
 
-.app-dialog-title {
+.app-dialog-header,
+.app-dialog-footer,
+.app-dialog-close {
+  user-select: none;
+}
+
+.app-dialog-header {
   flex-shrink: 0;
+  min-width: 0;
+}
+
+.app-dialog-title {
   margin: 0 0 8px;
   color: var(--animal-text-color);
   font-size: 27px;
   font-weight: 800;
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .app-dialog-description {
-  flex-shrink: 0;
   margin: 0 0 14px;
   color: var(--animal-text-color-secondary);
   font-size: 13px;
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .app-dialog-body {
-  flex: 1;
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   color: var(--animal-text-color);
   font-size: 14px;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  user-select: text;
+}
+
+.app-dialog-body > * {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .app-dialog-settings .app-dialog-body {
   display: flex;
   overflow: hidden;
+  overflow-wrap: normal;
 }
 
 .app-dialog-footer {
   display: flex;
   flex-shrink: 0;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 12px;
+  min-width: 0;
   padding-top: 18px;
+}
+
+.app-dialog-footer > * {
+  flex-shrink: 0;
 }
 
 .app-dialog-close {
@@ -114,6 +163,10 @@
   width: 46px;
   height: 46px;
   padding: 0;
+}
+
+.app-dialog[data-state='closed'] .app-dialog-close {
+  pointer-events: none;
 }
 
 .visually-hidden {
@@ -138,33 +191,44 @@
 }
 
 @keyframes app-dialog-in {
-  from { opacity: 0; transform: translate(-50%, -48%) scale(0.96); }
-  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes app-dialog-out {
-  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-  to { opacity: 0; transform: translate(-50%, -49%) scale(0.97); }
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.97); }
 }
 
 @media (max-width: 760px) {
   .app-dialog {
-    width: calc(100vw - 48px);
-    max-height: calc(100dvh - 64px);
+    padding: 24px 16px;
   }
 
-  .app-dialog-settings {
-    width: calc(100vw - 48px);
-    height: calc(100dvh - 64px);
+  .app-dialog-frame,
+  .app-dialog-settings .app-dialog-frame {
+    width: 100%;
+    max-height: calc(100dvh - 48px);
+  }
+
+  .app-dialog-settings .app-dialog-frame {
+    height: calc(100dvh - 48px);
   }
 
   .app-dialog-bubble,
   .app-dialog-settings .app-dialog-bubble {
-    padding: 38px 30px 32px;
+    padding: 38px 26px 30px;
   }
 
   .app-dialog-close {
     top: -10px;
-    right: -6px;
+    right: -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-dialog-overlay,
+  .app-dialog-frame {
+    animation: none !important;
   }
 }

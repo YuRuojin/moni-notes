@@ -1,20 +1,22 @@
 import { cloneElement, isValidElement, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { Cloud, Files, Palette, Pencil } from 'lucide-react';
+import { Cloud, Files, Keyboard, Palette, Pencil } from 'lucide-react';
 import { motion } from 'motion/react';
 import './SettingsView.css';
 import { AnimatedSelect } from './AnimatedSelect';
-import { getSyncSettings, type AppSettings, type AppearanceSettings, type EditorSettings, type FileSettings, type SyncSettings } from '../settings/model';
+import { ShortcutSettings } from './ShortcutSettings';
+import { getSyncSettings, type AppSettings, type AppearanceSettings, type EditorSettings, type FileSettings, type SyncMode, type SyncSettings } from '../settings/model';
 import { getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from '../themes';
 import type { Vault } from '../types';
 
-type SettingsSection = 'editor' | 'files' | 'appearance' | 'sync';
+type SettingsSection = 'editor' | 'files' | 'appearance' | 'shortcuts' | 'sync';
 type ConnectionState = { status: 'idle' | 'testing' | 'success' | 'error'; message: string };
 
 const sections = [
   { key: 'editor' as const, label: '编辑器', icon: <Pencil size={18} /> },
   { key: 'files' as const, label: '文件与链接', icon: <Files size={18} /> },
   { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
+  { key: 'shortcuts' as const, label: '快捷键', icon: <Keyboard size={18} /> },
   { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
 
@@ -42,9 +44,10 @@ interface SettingsViewProps {
   settings: AppSettings;
   onChange: (settings: AppSettings) => void;
   vaults: Vault[];
+  onAttachTeam: (vaultId: string) => void;
 }
 
-export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) {
+export function SettingsView({ settings, onChange, vaults, onAttachTeam }: SettingsViewProps) {
   const [section, setSection] = useState<SettingsSection>('editor');
   const [syncVaultId, setSyncVaultId] = useState(vaults[0]?.id ?? '');
   const [connection, setConnection] = useState<Record<string, ConnectionState>>({});
@@ -70,12 +73,21 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
       sync: { ...settings.sync, [syncVault.id]: { ...sync, ...patch } },
     });
   }
+  function updateSyncMode(mode: SyncMode) {
+    if (!syncVault) return;
+    updateSync({ mode });
+    if (mode === 'teamServer') onAttachTeam(syncVault.id);
+  }
   function setConnectionState(vaultId: string, state: ConnectionState) {
     setConnection((current) => ({ ...current, [vaultId]: state }));
   }
 
   function testConnection() {
     if (!syncVault || !sync || !connectionState) return;
+    if (sync.mode === 'teamServer' && !sync.teamId.trim()) {
+      setConnectionState(syncVault.id, { status: 'error', message: '团队同步需要填写团队标识。' });
+      return;
+    }
     const url = sync.serverUrl.trim();
     if (!URL.canParse(url)) {
       setConnectionState(syncVault.id, { status: 'error', message: '请输入完整的 WebSocket 地址。' });
@@ -203,6 +215,12 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
               <SettingRow title="低负载模式" description="暂停装饰背景和非必要动画，延长后台分析间隔。"><Switch checked={settings.appearance.lowPowerMode} onChange={(lowPowerMode) => updateAppearance({ lowPowerMode })} /></SettingRow>
             </>
           ) : null}
+          {section === 'shortcuts' ? (
+            <>
+              <SectionHeading title="快捷键" description="查看、录制和恢复应用命令绑定。" />
+              <ShortcutSettings settings={settings} onChange={onChange} />
+            </>
+          ) : null}
           {section === 'sync' && syncVault && sync && connectionState ? (
             <>
               <SectionHeading title="同步" description="每个 Vault 独立保存服务器和设备配置。" />
@@ -212,14 +230,15 @@ export function SettingsView({ settings, onChange, vaults }: SettingsViewProps) 
               <SettingRow title="同步方式">
                 <AnimatedSelect
                   value={sync.mode}
-                  onChange={(mode) => updateSync({ mode: mode as SyncSettings['mode'] })}
-                  options={syncVault.type === 'personal' ? [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }] : [{ key: 'teamServer', label: '团队服务器' }]}
+                  onChange={(mode) => updateSyncMode(mode as SyncSettings['mode'])}
+                  options={syncVault.type === 'personal' ? [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }] : [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]}
                   aria-label="同步方式"
                 />
               </SettingRow>
               <SettingRow title="服务器地址" description="例如 wss://notes.example.com/sync">
                 <Input value={sync.serverUrl} onChange={(event) => updateSync({ serverUrl: event.target.value })} placeholder="wss://notes.example.com/sync" disabled={sync.mode === 'localOnly'} />
               </SettingRow>
+              {sync.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份独立保存，离线或暂停同步不会清除。"><Input value={sync.teamId} onChange={(event) => updateSync({ teamId: event.target.value })} placeholder="团队 UUID" /></SettingRow> : null}
               <SettingRow title="设备名称"><Input value={sync.deviceName} onChange={(event) => updateSync({ deviceName: event.target.value })} disabled={sync.mode === 'localOnly'} /></SettingRow>
               <SettingRow title="仅使用加密连接"><Switch checked={sync.requireTls} onChange={(requireTls) => updateSync({ requireTls })} disabled={sync.mode === 'localOnly'} /></SettingRow>
               <div className="sync-test-panel">

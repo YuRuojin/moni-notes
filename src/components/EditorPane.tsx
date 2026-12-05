@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Button, Tooltip } from 'animal-island-ui';
+import { Button } from 'animal-island-ui';
+import { AppTooltip as Tooltip } from './AppTooltip';
 import {
   Bold,
   Code,
@@ -24,6 +25,7 @@ import type { EditorCommand } from '../editor/commands';
 import { getSessionSnapshot, openDocument, subscribeToSession } from '../lib/documentStore';
 import type { NoteNode, Vault } from '../types';
 import type { AppSettings } from '../settings/model';
+import { primaryBinding } from '../commands/registry';
 
 interface EditorPaneProps {
   note: NoteNode;
@@ -32,6 +34,7 @@ interface EditorPaneProps {
   settings: AppSettings;
   editorRef?: RefObject<MarkdownEditorHandle | null>;
   onWikiLink: (target: string) => void;
+  onPasteFiles: (files: File[]) => Promise<void>;
 }
 
 const formattingTools: { command: EditorCommand; label: string; icon: React.ReactNode }[] = [
@@ -52,16 +55,19 @@ const blockTools: { command: EditorCommand; label: string; icon: React.ReactNode
   { command: 'codeBlock', label: '代码块', icon: <SquareCode size={18} /> },
 ];
 
-export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink }: EditorPaneProps) {
+export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink, onPasteFiles }: EditorPaneProps) {
   const internalEditorRef = useRef<MarkdownEditorHandle>(null);
   const editorRef = providedEditorRef ?? internalEditorRef;
+  const scrollbarRailRef = useRef<HTMLDivElement>(null);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [characters, setCharacters] = useState(0);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const unsubscribe = subscribeToSession(note.id, (snapshot) => {
       setUpdatedAt(snapshot.updatedAt);
+      setSaveError(snapshot.error);
       if (snapshot.status === 'saved') {
         void openDocument(note).then((session) => {
           if (active) setCharacters(session.text.toString().replace(/\s/g, '').length);
@@ -72,6 +78,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       if (!active) return;
       const snapshot = getSessionSnapshot(session);
       setUpdatedAt(snapshot.updatedAt);
+      setSaveError(snapshot.error);
       setCharacters(session.text.toString().replace(/\s/g, '').length);
     });
     return () => {
@@ -114,8 +121,8 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       </header>
       <div className="editor-toolbar" role="toolbar" aria-label="Markdown 格式">
         <div className="toolbar-group">
-          <Tooltip title="撤销 Ctrl+Z"><Button type="text" size="small" icon={<Undo2 size={18} />} aria-label="撤销" onClick={() => editorRef.current?.undo()} /></Tooltip>
-          <Tooltip title="重做 Ctrl+Y"><Button type="text" size="small" icon={<Redo2 size={18} />} aria-label="重做" onClick={() => editorRef.current?.redo()} /></Tooltip>
+          <Tooltip title={`撤销 ${primaryBinding(settings, 'editor.undo')}`}><Button type="text" size="small" icon={<Undo2 size={18} />} aria-label="撤销" onClick={() => editorRef.current?.undo()} /></Tooltip>
+          <Tooltip title={`重做 ${primaryBinding(settings, 'editor.redo')}`}><Button type="text" size="small" icon={<Redo2 size={18} />} aria-label="重做" onClick={() => editorRef.current?.redo()} /></Tooltip>
         </div>
         <span className="toolbar-divider" />
         <div className="toolbar-group">
@@ -136,12 +143,13 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       </div>
       <div className="editor-page">
         <div className="editor-page-inner">
-          <MarkdownEditor ref={editorRef} note={note} settings={settings} onWikiLink={onWikiLink} />
+          <MarkdownEditor ref={editorRef} note={note} settings={settings} onWikiLink={onWikiLink} onPasteFiles={onPasteFiles} scrollbarRail={scrollbarRailRef} />
         </div>
+        <div className="editor-scrollbar-rail" ref={scrollbarRailRef} />
       </div>
       <footer className="editor-statusbar">
         <span>{characters} 字符</span>
-        <span>{updatedAt ? `保存于 ${dayjs(updatedAt).format('HH:mm')}` : '尚未修改'} · Markdown</span>
+        {saveError ? <span className="editor-save-error" role="alert">{saveError}</span> : <span>{updatedAt ? `保存于 ${dayjs(updatedAt).format('HH:mm')}` : '尚未修改'} · Markdown</span>}
       </footer>
     </main>
   );

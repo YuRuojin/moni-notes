@@ -3,11 +3,11 @@ import type { NoteNode, TreeNode, WorkspaceData } from '../types';
 const createdAt = '2026-12-03T08:00:00.000Z';
 
 function note(id: string, name: string, initialContent: string): NoteNode {
-  return { id, name, kind: 'note', initialContent, createdAt, updatedAt: createdAt };
+  return { id, vaultId: '', name, path: `${name}.md`, kind: 'note', initialContent, revision: 0, createdAt, updatedAt: createdAt };
 }
 
 function folder(id: string, name: string, children: TreeNode[]) {
-  return { id, name, kind: 'folder' as const, children, createdAt, updatedAt: createdAt };
+  return { id, vaultId: '', name, path: name, kind: 'folder' as const, children, revision: 0, createdAt, updatedAt: createdAt };
 }
 
 const welcome = `---
@@ -187,13 +187,18 @@ const ideas = `# 产品灵感
 `;
 
 export const initialWorkspace: WorkspaceData = {
-  version: 1,
+  version: 2,
   vaults: [
     {
       id: '4a294dca-91e4-4e2e-b75e-66ed699a68b1',
       name: '我的苗圃',
       type: 'personal',
       description: '记录生活、阅读与灵感',
+      rootPath: '',
+      mounted: true,
+      availability: 'available',
+      treeRevision: 0,
+      scanErrors: [],
       nodes: [
         note('e6b53c18-e7ee-4a23-9a8d-e5241dd698a1', '欢迎来到苗圃', welcome),
         folder('30c008a7-72dc-4f3a-a77c-3314e270a001', '阅读角落', [
@@ -211,6 +216,11 @@ export const initialWorkspace: WorkspaceData = {
       name: '产品小队',
       type: 'team',
       description: '和伙伴一起积累团队知识',
+      rootPath: '',
+      mounted: true,
+      availability: 'available',
+      treeRevision: 0,
+      scanErrors: [],
       nodes: [
         note('df96a2f5-ea5f-44a4-a8d5-6a2a32c00002', '每周同步', weekly),
         note('2f0e48bd-90b7-40a2-8af0-b65c57880002', '产品灵感', ideas),

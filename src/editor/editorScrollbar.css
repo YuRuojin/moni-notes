@@ -1,0 +1,86 @@
+.has-custom-scrollbar .cm-scroller {
+  scrollbar-width: none;
+}
+
+.has-custom-scrollbar .cm-scroller::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.editor-scrollbar-rail {
+  position: relative;
+  width: 12px;
+  min-width: 12px;
+  height: auto;
+  min-height: 40px;
+  margin: 12px 0;
+}
+
+.editor-scrollbar {
+  position: relative;
+  z-index: 5;
+  width: 10px;
+  height: 100%;
+  min-height: 40px;
+  border-radius: 999px;
+  outline: none;
+  opacity: 0;
+  background: transparent;
+  transition: opacity 0.18s var(--animal-motion-ease), background-color 0.18s var(--animal-motion-ease);
+  touch-action: none;
+  user-select: none;
+}
+
+.editor-scrollbar.is-overflowing {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.editor-scrollbar.is-visible,
+.editor-scrollbar:focus-visible,
+.editor-scrollbar.is-dragging {
+  opacity: 1;
+}
+
+.editor-scrollbar:hover,
+.editor-scrollbar.is-dragging,
+.editor-scrollbar:focus-visible {
+  background: var(--animal-bg-color-secondary);
+}
+
+.editor-scrollbar:focus-visible {
+  outline: 2px solid var(--animal-primary-color);
+  outline-offset: 2px;
+}
+
+.editor-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  width: 6px;
+  min-height: 32px;
+  border-radius: 999px;
+  background: var(--animal-primary-color);
+  transition: width 0.15s var(--animal-motion-ease), left 0.15s var(--animal-motion-ease), background-color 0.15s var(--animal-motion-ease);
+  cursor: grab;
+}
+
+.editor-scrollbar:hover .editor-scrollbar-thumb,
+.editor-scrollbar.is-dragging .editor-scrollbar-thumb,
+.editor-scrollbar:focus-visible .editor-scrollbar-thumb {
+  left: 0;
+  width: 10px;
+  background: var(--animal-primary-color-active);
+}
+
+.editor-scrollbar.is-dragging .editor-scrollbar-thumb {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editor-scrollbar,
+  .editor-scrollbar-thumb {
+    transition: none;
+  }
+}

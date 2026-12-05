@@ -39,6 +39,13 @@
   cursor: not-allowed;
 }
 
+.animated-select-trigger > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .animated-select-arrow {
   display: inline-flex;
   flex-shrink: 0;

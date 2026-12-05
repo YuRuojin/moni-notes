@@ -14,7 +14,7 @@ Status: implemented
 
 `src/themes/builtins.ts` 保存预编译的核心令牌和三套内置主题。`src/themes/registry.ts` 合并核心令牌与插件覆盖项，把结果写入根元素的内联 CSS 变量。切换主题时移除上一个插件独有且新主题未声明的变量，避免跨主题残留。注册表通过订阅机制通知 React，设置菜单自动显示新主题。
 
-提示气泡使用 `--moni-tooltip-bg` 和 `--moni-tooltip-text`，组件内容强制继承前景色。注册时按照 WCAG 相对亮度公式检查两种模式，文字与背景对比度必须达到 `4.5:1`。覆盖这两个令牌时必须使用十六进制颜色，以便在注册阶段完成检查。
+提示气泡使用 `--moni-tooltip-bg` 和 `--moni-tooltip-text`，组件内容强制继承前景色。注册时按照 WCAG 相对亮度公式检查两种模式，文字与背景对比度必须达到 `4.5:1`。覆盖这两个令牌时必须使用十六进制颜色，以便在注册阶段完成检查。气泡通过 AppTooltip 的 Portal 脱离裁剪容器，布局处理见[悬浮气泡裁剪与弹窗退出布局](../bug-fix/2026-12-05-overlay-layout-and-dialog-exit.md)。
 
 整体客户端约束继续沿用[共享客户端与增量同步架构](../../proposed/architecture/2026-12-03-client-and-sync-architecture.md)，插件权限与主题性能要求来自[扩展与性能 PRD](../../../../docs/prds/006-extensibility-and-performance.md)。
 

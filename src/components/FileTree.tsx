@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Button, Scrollbar, Tooltip } from 'animal-island-ui';
+import { Button, Scrollbar } from 'animal-island-ui';
+import { AppTooltip as Tooltip } from './AppTooltip';
 import {
   ArrowUpDown,
   Check,
-  ChevronDown,
-  ChevronRight,
   ChevronsDown,
   ChevronsUp,
-  Copy,
   Crosshair,
   File,
   FilePlus,
@@ -18,12 +16,10 @@ import {
   FolderPlus,
   Leaf,
   MoreHorizontal,
-  Pencil,
-  Trash2,
   Users,
 } from 'lucide-react';
 import { listNotes } from '../lib/workspace';
-import type { TreeNode, Vault, VaultType } from '../types';
+import type { TreeNode, Vault } from '../types';
 
 export type TreeAction = 'new-note' | 'new-folder' | 'rename' | 'copy' | 'delete';
 export type TreeSortMode = 'manual' | 'name-asc' | 'name-desc' | 'modified' | 'created';
@@ -42,6 +38,7 @@ interface FileTreeProps {
   onExpandAll: () => void;
   onCollapseAll: () => void;
   onToggle: (id: string) => void;
+  onActivate: (vaultId: string | null, rowId: string) => void;
   onSelect: (vaultId: string, nodeId: string) => void;
   onAction: (action: TreeAction, vaultId: string, nodeId?: string) => void;
   onMove: (vaultId: string, nodeId: string, targetFolderId: string | null) => void;
@@ -49,16 +46,8 @@ interface FileTreeProps {
 }
 
 type Row =
-  | { key: string; type: 'group'; id: string; group: VaultType }
   | { key: string; type: 'vault'; id: string; vault: Vault }
   | { key: string; type: 'node'; id: string; vault: Vault; node: TreeNode; depth: number };
-
-interface MenuState {
-  x: number;
-  y: number;
-  vaultId: string;
-  node?: TreeNode;
-}
 
 const OVERSCAN = 6;
 
@@ -75,23 +64,18 @@ function sortNodes(nodes: TreeNode[], mode: TreeSortMode) {
 
 function buildRows(vaults: Vault[], expandedIds: Set<string>, sortMode: TreeSortMode, showAllFiles: boolean): Row[] {
   const rows: Row[] = [];
-  for (const group of ['personal', 'team'] as const) {
-    const groupId = `group:${group}`;
-    rows.push({ key: groupId, id: groupId, type: 'group', group });
-    if (!expandedIds.has(groupId)) continue;
-    for (const vault of vaults.filter((item) => item.type === group)) {
-      const vaultId = `vault:${vault.id}`;
-      rows.push({ key: vaultId, id: vaultId, type: 'vault', vault });
-      if (!expandedIds.has(vaultId)) continue;
-      const visit = (nodes: TreeNode[], depth: number) => {
-        for (const node of sortNodes(nodes, sortMode)) {
-          if (node.kind === 'asset' && !showAllFiles) continue;
-          rows.push({ key: node.id, id: node.id, type: 'node', vault, node, depth });
-          if (node.kind === 'folder' && expandedIds.has(node.id)) visit(node.children, depth + 1);
-        }
-      };
-      visit(vault.nodes, 1);
-    }
+  for (const vault of vaults) {
+    const vaultId = `vault:${vault.id}`;
+    rows.push({ key: vaultId, id: vaultId, type: 'vault', vault });
+    if (!expandedIds.has(vaultId) || !vault.mounted) continue;
+    const visit = (nodes: TreeNode[], depth: number) => {
+      for (const node of sortNodes(nodes, sortMode)) {
+        if (node.kind === 'asset' && !showAllFiles) continue;
+        rows.push({ key: node.id, id: node.id, type: 'node', vault, node, depth });
+        if (node.kind === 'folder' && expandedIds.has(node.id)) visit(node.children, depth + 1);
+      }
+    };
+    visit(vault.nodes, 1);
   }
   return rows;
 }
@@ -103,31 +87,14 @@ function allFoldersExpanded(vaults: Vault[], expandedIds: Set<string>) {
   return vaults.every((vault) => expandedIds.has(`vault:${vault.id}`) && visit(vault.nodes));
 }
 
-const actionLabels: Record<TreeAction, string> = {
-  'new-note': '新建笔记',
-  'new-folder': '新建目录',
-  rename: '重命名',
-  copy: '创建副本',
-  delete: '移入回收站',
-};
-
-function ActionIcon({ action }: { action: TreeAction }) {
-  if (action === 'new-note') return <FilePlus size={17} />;
-  if (action === 'new-folder') return <FolderPlus size={17} />;
-  if (action === 'rename') return <Pencil size={17} />;
-  if (action === 'copy') return <Copy size={17} />;
-  return <Trash2 size={17} />;
-}
-
 export function FileTree(props: FileTreeProps) {
   const {
     vaults, activeVaultId, expandedIds, selectedId, sortMode, autoReveal, showAllFiles, compact,
-    onSortModeChange, onToggleAutoReveal, onExpandAll, onCollapseAll, onToggle, onSelect, onAction, onMove, onError,
+    onSortModeChange, onToggleAutoReveal, onExpandAll, onCollapseAll, onToggle, onActivate, onSelect, onAction, onMove, onError,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 600 });
-  const [menu, setMenu] = useState<MenuState | null>(null);
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -154,17 +121,6 @@ export function FileTree(props: FileTreeProps) {
   }, []);
 
   useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    window.addEventListener('click', close);
-    window.addEventListener('resize', close);
-    return () => {
-      window.removeEventListener('click', close);
-      window.removeEventListener('resize', close);
-    };
-  }, [menu]);
-
-  useEffect(() => {
     if (!sortMenuOpen) return;
     const close = () => setSortMenuOpen(false);
     window.addEventListener('click', close);
@@ -188,10 +144,18 @@ export function FileTree(props: FileTreeProps) {
   function openMenu(event: React.MouseEvent, vaultId: string, node?: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX || bounds.right - 32;
-    const y = event.clientY || bounds.bottom;
-    setMenu({ x: Math.min(x, window.innerWidth - 196), y: Math.min(y, window.innerHeight - 280), vaultId, node });
+    const element = event.currentTarget.closest<HTMLElement>('[data-menu-context]');
+    if (!element) throw new Error('目录行缺少菜单目标。');
+    window.dispatchEvent(new CustomEvent('moni:context-menu', {
+      detail: {
+        scope: 'tree',
+        element,
+        vaultId,
+        nodeId: node?.id,
+        noteId: node?.kind === 'note' ? node.id : undefined,
+        rootPath: element.dataset.rootPath,
+      },
+    }));
   }
 
   // 目标行可能还没渲染出来，先滚动到对应位置，等虚拟列表补齐后再聚焦
@@ -211,13 +175,6 @@ export function FileTree(props: FileTreeProps) {
     });
   }
 
-  function actionsFor(node?: TreeNode): TreeAction[] {
-    if (!node) return ['new-note', 'new-folder'];
-    if (node.kind === 'folder') return ['new-note', 'new-folder', 'rename', 'copy', 'delete'];
-    if (node.kind === 'asset') return ['rename', 'delete'];
-    return ['rename', 'copy', 'delete'];
-  }
-
   function startDrag(event: React.DragEvent, vaultId: string, node: TreeNode) {
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('application/x-moni-node', JSON.stringify({ vaultId, nodeId: node.id }));
@@ -235,7 +192,7 @@ export function FileTree(props: FileTreeProps) {
   }
 
   return (
-    <div className="file-tree-shell">
+    <div className="file-tree-shell" data-menu-context="tree-blank" data-shortcut-scope="tree">
       <div className="file-tree-toolbar" role="toolbar" aria-label="目录工具">
         <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={17} />} aria-label="新建笔记" onClick={() => onAction('new-note', activeVaultId)} /></Tooltip>
         <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={17} />} aria-label="新建目录" onClick={() => onAction('new-folder', activeVaultId)} /></Tooltip>
@@ -314,7 +271,7 @@ export function FileTree(props: FileTreeProps) {
           {rows.slice(start, end).map((row, visibleIndex) => {
             const index = start + visibleIndex;
             const expanded = expandedIds.has(row.id);
-            const isSelected = row.type === 'node' && row.node.id === selectedId;
+            const isSelected = row.id === selectedId;
             const isDropTarget = dropTarget === row.id;
             return (
               <div
@@ -327,19 +284,22 @@ export function FileTree(props: FileTreeProps) {
                 aria-expanded={row.type === 'node' && row.node.kind === 'note' ? undefined : expanded}
                 aria-selected={isSelected}
                 tabIndex={row.id === focusableId ? 0 : -1}
+                data-menu-context={row.type === 'vault' ? !row.vault.mounted || ['missing', 'permissionRequired'].includes(row.vault.availability) ? 'vault-unavailable' : 'vault' : `tree-${row.node.kind}`}
+                data-shortcut-scope="tree"
+                data-vault-id={row.vault.id}
+                data-node-id={row.type === 'node' ? row.node.id : undefined}
+                data-note-id={row.type === 'node' && row.node.kind === 'note' ? row.node.id : undefined}
+                data-root-path={row.vault.rootPath}
                 onClick={() => {
                   setFocusedId(row.id);
+                  onActivate(row.vault.id, row.id);
                   if (row.type === 'node') {
                     if (row.node.kind === 'folder') onToggle(row.node.id);
                     else onSelect(row.vault.id, row.node.id);
                   } else onToggle(row.id);
                 }}
-                onContextMenu={(event) => {
-                  if (row.type === 'vault') openMenu(event, row.vault.id);
-                  if (row.type === 'node') openMenu(event, row.vault.id, row.node);
-                }}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
+                  if (event.key === ' ') {
                     event.preventDefault();
                     if (row.type === 'node' && row.node.kind !== 'folder') onSelect(row.vault.id, row.node.id);
                     else onToggle(row.id);
@@ -380,13 +340,6 @@ export function FileTree(props: FileTreeProps) {
                   if (row.type === 'node' && row.node.kind === 'folder') drop(event, row.vault.id, row.node.id);
                 }}
               >
-                {row.type === 'group' ? (
-                  <>
-                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                    <span className="tree-group-name">{row.group === 'personal' ? '个人空间' : '团队空间'}</span>
-                    <span className="tree-count">{vaults.filter((vault) => vault.type === row.group).length}</span>
-                  </>
-                ) : null}
                 {row.type === 'vault' ? (
                   <>
                     <span className={`tree-vault-icon is-${row.vault.type}`}>
@@ -412,25 +365,6 @@ export function FileTree(props: FileTreeProps) {
           })}
         </div>
       </Scrollbar>
-      {menu ? (
-        <div className="tree-context-menu" style={{ left: menu.x, top: menu.y }} onClick={(event) => event.stopPropagation()}>
-          {actionsFor(menu.node).map((action) => (
-            <Button
-              key={action}
-              type="text"
-              size="small"
-              icon={<ActionIcon action={action} />}
-              danger={action === 'delete'}
-              onClick={() => {
-                onAction(action, menu.vaultId, menu.node?.id);
-                setMenu(null);
-              }}
-            >
-              {actionLabels[action]}
-            </Button>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }

@@ -1,0 +1,75 @@
+.application-context-menu {
+  position: fixed;
+  z-index: 4000;
+  display: flex;
+  width: 248px;
+  max-height: min(560px, calc(100vh - 16px));
+  padding: 7px;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: 18px;
+  background: var(--animal-bg-container, #fffdf8);
+  box-shadow: 0 14px 42px rgb(57 73 55 / 18%), 0 3px 0 var(--animal-border-color-light);
+  transform-origin: top left;
+}
+
+.context-menu-item {
+  display: grid;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  align-items: center;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 8px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--animal-text-color);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu-item:hover:not(:disabled),
+.context-menu-item:focus-visible {
+  outline: none;
+  background: var(--animal-primary-color-bg);
+}
+
+.context-menu-item:disabled {
+  color: var(--animal-text-color-disabled);
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+.context-menu-item.is-danger {
+  color: var(--animal-danger-color, #b7483e);
+}
+
+.context-menu-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-menu-item kbd {
+  color: var(--animal-text-color-secondary);
+  font-family: var(--animal-font-family);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 5px 7px;
+  background: var(--animal-border-color-light);
+}
+
+.editor-save-error {
+  overflow: hidden;
+  color: var(--animal-danger-color, #b7483e);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

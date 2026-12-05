@@ -1,11 +1,11 @@
 # PRD-003：单机客户端
 
 Status: accepted
-Updated: 2026-12-03
+Updated: 2026-12-05
 
 ## 交付范围
 
-阶段一交付 Windows 和 Android 客户端，覆盖 Vault 创建与打开、目录树、Markdown 实时编辑、搜索、双向链接、附件、本地历史和内部扩展 API。
+阶段一交付 Windows 和 Android 客户端，覆盖 Vault 创建与打开、本地文件夹挂载、目录树、Markdown 实时编辑、全局上下文菜单、快捷键、搜索、双向链接、附件、本地历史和内部扩展 API。
 
 团队 Vault 在本阶段可以作为本地 Vault 创建和使用。网络同步按照 [PRD-004](004-sync-and-harmonyos.md) 交付。
 
@@ -18,6 +18,9 @@ Updated: 2026-12-03
 - `LOCAL-VAULT-005` 应用启动和恢复前台时执行增量扫描，补齐文件监视器可能遗漏的事件。
 - `LOCAL-VAULT-006` 外部文件身份无法确定时进入人工确认，禁止仅根据内容相同自动合并。
 - `LOCAL-VAULT-007` 个人 Vault 与团队 Vault 使用独立根目录和内部状态。
+- `LOCAL-VAULT-008` 打开已有本地文件夹时复用有效 `.moni` 身份；普通文件夹必须经过用户确认后初始化，已有正文不得被改写。
+- `LOCAL-VAULT-009` 挂载记录保存规范化根目录引用，并处理重复挂载、根目录嵌套、目录移动、权限失效和应用重启恢复。
+- `LOCAL-VAULT-010` 本地文件夹打开流程与验收遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。
 
 ## 左侧目录树
 
@@ -30,7 +33,9 @@ Updated: 2026-12-03
 - `TREE-007` 文件变化使用增量事件更新，禁止重建整棵树。
 - `TREE-008` 删除进入 Vault 回收站，记录原路径、删除时间和关联资源。
 - `TREE-009` 与笔记关联的附件目录可以作为该笔记的资源子节点显示。
-- `TREE-010` 个人与团队分组遵循 [PRD-002](002-workspace-vault-and-access.md) 的显示设置。
+- `TREE-010` Vault 平铺顺序、隐藏与显示设置遵循 [PRD-002](002-workspace-vault-and-access.md)。
+- `TREE-011` 目录操作目标与当前打开文档分别维护，菜单和快捷键不得依赖当前正文推断文件目标。
+- `TREE-012` 全局上下文菜单、复制、重命名、删除和默认快捷键遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。
 
 ## Markdown 实时编辑
 
@@ -113,6 +118,7 @@ Rust 核心必须使用成熟 Markdown AST 库提取链接及其源码位置。�
 | 接口 | 职责 |
 | --- | --- |
 | `VaultAPI` | 创建、打开、配置和挂载 Vault |
+| `WorkspaceAPI` | 保存挂载记录、根目录引用、目录操作目标和设备界面状态 |
 | `DocumentAPI` | 创建、读取、修改、移动和删除文档 |
 | `SearchAPI` | 搜索、反向链接和标签查询 |
 | `AssetAPI` | 附件入库、引用、缩略图和清理 |
@@ -121,7 +127,7 @@ Rust 核心必须使用成熟 Markdown AST 库提取链接及其源码位置。�
 | `CapabilityAPI` | 权限申请与能力调用 |
 | `ThemeAPI` | 设计令牌、主题元数据和动效参数 |
 
-所有修改操作必须携带 `vaultId`、`documentId`、`baseRevision` 和 `operationId`。修订号不匹配时立即拒绝写入；相同 `operationId` 的重试保持幂等。
+文档内容修改必须携带 `vaultId`、`documentId`、`baseRevision` 和 `operationId`。目录结构修改必须携带 `vaultId`、`targetId`、`baseTreeRevision` 和 `operationId`。对应修订号不匹配时立即拒绝写入；相同 `operationId` 的重试保持幂等。
 
 阶段一使用真实命令行客户端调用这些 API，完成跨进程搜索、读取和修改笔记。MCP 与插件后续复用这些接口。
 

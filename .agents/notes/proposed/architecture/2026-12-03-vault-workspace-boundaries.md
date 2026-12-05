@@ -2,6 +2,8 @@
 
 Status: proposed
 
+> Vault 数据隔离与聚合规则继续有效；平铺展示和团队身份规则由[平铺仓库工作区与稳定团队身份](../../implemented/architecture/2026-12-05-flat-vault-workspace.md)补充。
+
 ## Problem
 
 个人文档和团队文档可能使用不同服务器、账号、设备凭据、权限和历史保留策略。将它们放入同一个同步根目录会使退出团队、权限撤销、备份恢复和附件清理互相影响。完全依赖工作区切换又会增加打开个人与团队文档的操作成本，并削弱统一搜索和左侧栏浏览能力。
@@ -15,6 +17,8 @@ Workspace 只保存设备上的 Vault 挂载列表、排列顺序、展开状态
 隐藏个人、团队、指定团队或指定 Vault 只改变本地显示。隐藏操作不得暂停同步、修改权限或删除缓存。暂停同步通过对应 Vault 的独立操作执行。
 
 `[[笔记名称]]` 默认只在当前 Vault 内解析。跨 Vault 链接包含 `vaultId` 和 `documentId`。跨 Vault 移动使用导出与导入事务，目标生成新文档 UUID，旧权限与公开页面不自动继承。MCP 和插件权限按 Vault 授予。
+
+打开本地文件夹沿用同一 Vault 边界：已有 `.moni` 的目录恢复原身份，普通目录经过用户确认后初始化。挂载记录保存规范化根目录引用，目录操作目标与当前打开文档分别维护。详细规则见[本地仓库、全局上下文菜单与快捷键 PRD](../../../../docs/prds/007-local-vault-context-menu-and-shortcuts.md)。
 
 完整规则见[工作区、Vault 与访问控制 PRD](../../../../docs/prds/002-workspace-vault-and-access.md)。文档公开规则由[文档访问与公开发布决策](../feature/2026-12-03-document-access-and-publication.md)继续约束。
 
