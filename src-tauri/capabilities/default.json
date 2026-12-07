@@ -1,15 +1,17 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Moni Notes 主窗口所需的基础能力",
+  "description": "Moni Notes 应用窗口所需的基础能力。新窗口使用 vault- 前缀的标签。",
   "windows": [
-    "main"
+    "main",
+    "vault-*"
   ],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
+    "core:window:allow-destroy",
     "core:window:allow-is-maximized",
     "core:window:allow-start-dragging",
     "dialog:default",

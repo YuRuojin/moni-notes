@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type RefObject } from 'react';
 import { Compartment, EditorState } from '@codemirror/state';
 import {
   EditorView,
@@ -18,6 +18,7 @@ import { tags } from '@lezer/highlight';
 import { yCollab } from 'y-codemirror.next';
 import type * as Y from 'yjs';
 import { openDocument } from '../lib/documentStore';
+import { failureMessage } from '../lib/vaultApi';
 import type { NoteNode } from '../types';
 import type { AppSettings } from '../settings/model';
 import { livePreview, markdownSyntaxExtensions } from './livePreview';
@@ -25,7 +26,6 @@ import { runEditorCommand, type EditorCommand } from './commands';
 import { bindingsFor, type CommandId } from '../commands/registry';
 import { editorScrollbar } from './editorScrollbar';
 import './editorScrollbar.css';
-import 'katex/dist/katex.min.css';
 
 export interface MarkdownEditorHandle {
   execute: (command: EditorCommand) => void;
@@ -48,6 +48,8 @@ interface MarkdownEditorProps {
   onWikiLink: (target: string) => void;
   onPasteFiles: (files: File[]) => Promise<void>;
   scrollbarRail: RefObject<HTMLDivElement | null>;
+  /** 编辑器视图创建完成、正文可以输入时调用一次。 */
+  onReady?: () => void;
 }
 
 const highlightStyle = HighlightStyle.define([
@@ -106,14 +108,17 @@ function configuredCommandKeymap(settings: AppSettings, execute: (command: Comma
 }
 
 export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorProps>(function MarkdownEditor(
-  { note, settings, onWikiLink, onPasteFiles, scrollbarRail },
+  { note, settings, onWikiLink, onPasteFiles, scrollbarRail, onReady },
   ref,
 ) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const undoManagerRef = useRef<Y.UndoManager | null>(null);
   const wikiLinkHandler = useRef(onWikiLink);
+  const readyHandler = useRef(onReady);
   const settingsRef = useRef(settings);
+  // 正文读取失败时在编辑器位置显示原因，编辑器区域保持空白无法说明问题
+  const [loadError, setLoadError] = useState<string | null>(null);
   const compartments = useRef({
     lines: new Compartment(),
     wrapping: new Compartment(),
@@ -125,6 +130,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
     spellcheck: new Compartment(),
   });
   wikiLinkHandler.current = onWikiLink;
+  readyHandler.current = onReady;
   settingsRef.current = settings;
 
   function executeConfiguredCommand(command: CommandId) {
@@ -230,6 +236,7 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
   useEffect(() => {
     let disposed = false;
     let view: EditorView | null = null;
+    setLoadError(null);
     void openDocument(note).then((session) => {
       const host = hostRef.current;
       const rail = scrollbarRail.current;
@@ -283,6 +290,9 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
         }),
       });
       viewRef.current = view;
+      readyHandler.current?.();
+    }).catch((error: unknown) => {
+      if (!disposed) setLoadError(failureMessage(error));
     });
     return () => {
       disposed = true;
@@ -300,6 +310,13 @@ export const MarkdownEditor = forwardRef<MarkdownEditorHandle, MarkdownEditorPro
       data-shortcut-scope="editor"
       data-document-id={note.id}
       style={{ '--moni-editor-font-size': `${settings.editor.fontSize}px` } as React.CSSProperties}
-    />
+    >
+      {loadError ? (
+        <div className="document-load-error" role="alert">
+          <strong>正文无法读取</strong>
+          <p>{loadError}</p>
+        </div>
+      ) : null}
+    </div>
   );
 });

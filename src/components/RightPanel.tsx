@@ -1,25 +1,23 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Button, NoData, Scrollbar } from 'animal-island-ui';
 import { AppTooltip as Tooltip } from './AppTooltip';
 import { AnimatePresence, motion } from 'motion/react';
 import { ExternalLink, FileText, Link2, List, PanelRight, Share2 } from 'lucide-react';
-import { getNodeLocation, listNotes } from '../lib/workspace';
+import { listNotes } from '../lib/workspace';
 import { markdownWorker } from '../lib/markdownWorker';
 import { openDocument, subscribeToDocumentUpdates } from '../lib/documentStore';
+import { failureMessage, vaultApi } from '../lib/vaultApi';
 import type { DocumentAnalysis, LinkInfo } from '../lib/analysisTypes';
-import type { NoteNode, Vault } from '../types';
+import type { Backlink, InfoTab, NoteNode, Vault } from '../types';
 import './RightPanel.css';
-
-interface Backlink {
-  note: NoteNode;
-  path: string;
-  section: string | null;
-}
 
 interface RightPanelProps {
   note: NoteNode;
   vault: Vault;
   lowPowerMode: boolean;
+  /** 当前显示的分类，保存在仓库的界面会话中。 */
+  tab: InfoTab;
+  onTabChange: (tab: InfoTab) => void;
   onReveal: (position: number) => void;
   onWikiLink: (target: string) => void;
   onOpenNote: (noteId: string) => void;
@@ -28,19 +26,23 @@ interface RightPanelProps {
 
 const emptyAnalysis: DocumentAnalysis = { headings: [], links: [] };
 
-export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, onOpenNote, onClose }: RightPanelProps) {
+export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReveal, onWikiLink, onOpenNote, onClose }: RightPanelProps) {
   const [analysis, setAnalysis] = useState<DocumentAnalysis>(emptyAnalysis);
   const [backlinks, setBacklinks] = useState<Backlink[]>([]);
-  const [tab, setTab] = useState('outline');
+  // 正文或其他笔记读取失败时在面板中显示原因
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const tabPrefix = `note-info-${useId().replace(/:/g, '')}`;
   const notesByName = new Map(listNotes(vault.nodes).map((item) => [item.name, item.id]));
 
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    setAnalysisError(null);
     const analyze = () => {
       void openDocument(note).then((session) => markdownWorker.analyzeDocument(note.id, session.text.toString(), session.revision)).then((result) => {
         if (active) setAnalysis(result);
+      }).catch((error: unknown) => {
+        if (active) setAnalysisError(failureMessage(error));
       });
     };
     analyze();
@@ -57,23 +59,17 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
 
   useEffect(() => {
     let active = true;
-    const sourceNotes = listNotes(vault.nodes);
-    void Promise.all(sourceNotes.map(async (sourceNote) => {
-      const session = await openDocument(sourceNote);
-      const source = session.text.toString();
-      const result = await markdownWorker.analyzeDocument(sourceNote.id, source, session.revision);
-      return result.links
-        .filter((link) => link.kind === 'wiki' && link.target === note.name)
-        .map((link) => ({
-          note: sourceNote,
-          path: getNodeLocation(vault, sourceNote.id)?.path.join(' / ') ?? sourceNote.name,
-          section: link.section,
-        }));
-    })).then((groups) => {
-      if (active) setBacklinks(groups.flat());
+    setBacklinks([]);
+    // 反向链接保存在仓库的派生索引中：查询不打开其他笔记，也不在界面线程解析正文
+    void vaultApi.backlinks(vault.id, note.id).then((links) => {
+      if (active) setBacklinks(links);
+    }).catch((error: unknown) => {
+      if (active) setAnalysisError(failureMessage(error));
     });
-    return () => { active = false; };
-  }, [note.id, note.name, vault]);
+    return () => {
+      active = false;
+    };
+  }, [note.id, note.name, vault.id, vault.treeRevision]);
 
   function openLink(link: LinkInfo) {
     if (link.kind === 'wiki') onWikiLink(link.target);
@@ -158,9 +154,9 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
     </Scrollbar>
   );
 
-  const tabItems = [
+  const tabItems: { key: InfoTab; label: string; count: number; icon: ReactNode; content: ReactNode }[] = [
     { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <List size={15} />, content: outline },
-    { key: 'links', label: '链接', count: analysis.links.length, icon: <Link2 size={15} />, content: outgoing },
+    { key: 'info', label: '链接', count: analysis.links.length, icon: <Link2 size={15} />, content: outgoing },
     { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <Share2 size={15} />, content: incoming },
   ];
   const activeTab = tabItems.find((item) => item.key === tab) ?? tabItems[0];
@@ -183,21 +179,21 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
             <div
               key={item.key}
               id={`${tabPrefix}-tab-${item.key}`}
-              className={`right-panel-tab${tab === item.key ? ' is-active' : ''}`}
+              className={`right-panel-tab${activeTab.key === item.key ? ' is-active' : ''}`}
               role="tab"
-              aria-selected={tab === item.key}
+              aria-selected={activeTab.key === item.key}
               aria-controls={`${tabPrefix}-panel-${item.key}`}
-              tabIndex={tab === item.key ? 0 : -1}
-              onClick={() => setTab(item.key)}
+              tabIndex={activeTab.key === item.key ? 0 : -1}
+              onClick={() => onTabChange(item.key)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  setTab(item.key);
+                  onTabChange(item.key);
                 }
                 if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
                   event.preventDefault();
                   const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabItems.length) % tabItems.length;
-                  setTab(tabItems[nextIndex].key);
+                  onTabChange(tabItems[nextIndex].key);
                   const target = event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined;
                   target?.focus();
                 }
@@ -218,6 +214,7 @@ export function RightPanel({ note, vault, lowPowerMode, onReveal, onWikiLink, on
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -3 }}
           >
+            {analysisError ? <p className="right-panel-error" role="alert">{analysisError}</p> : null}
             {activeTab.content}
           </motion.div>
         </AnimatePresence>

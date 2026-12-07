@@ -34,7 +34,9 @@ export function AppDialog({ open, title, description, size = 'default', footer, 
       return;
     }
     if (!mounted) return;
-    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+    // 系统或应用设置要求减少动态效果时没有退出动画，立即卸载
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
+    const duration = reduced ? 0 : 180;
     const timer = window.setTimeout(() => setMounted(false), duration);
     return () => window.clearTimeout(timer);
   }, [open, mounted]);

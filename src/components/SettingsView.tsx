@@ -1,26 +1,32 @@
-import { cloneElement, isValidElement, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useEffect, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { Cloud, Files, Keyboard, Palette, Pencil } from 'lucide-react';
+import { Cloud, Database, Files, Keyboard, Palette, Pencil } from 'lucide-react';
+import dayjs from 'dayjs';
 import { motion } from 'motion/react';
 import './SettingsView.css';
 import { AnimatedSelect } from './AnimatedSelect';
 import { ShortcutSettings } from './ShortcutSettings';
-import { getSyncSettings, type AppSettings, type AppearanceSettings, type EditorSettings, type FileSettings, type SyncMode, type SyncSettings } from '../settings/model';
+import { useApp } from '../app/AppContext';
+import { syncBadge } from '../app/SyncBadge';
+import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
+import { showNotice } from '../lib/notify';
+import { failureMessage, onSyncChanged, vaultApi } from '../lib/vaultApi';
+import type { AppearanceSettings, EditorSettings, FileSettings, SettingsSection } from '../settings/model';
 import { getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from '../themes';
-import type { Vault } from '../types';
+import type { SyncMode, SyncPolicy, SyncProfile, SyncState, Vault } from '../types';
 
-type SettingsSection = 'editor' | 'files' | 'appearance' | 'shortcuts' | 'sync';
-type ConnectionState = { status: 'idle' | 'testing' | 'success' | 'error'; message: string };
+type TestState = { status: 'idle' | 'testing' | 'success' | 'error'; message: string };
 
 const sections = [
   { key: 'editor' as const, label: '编辑器', icon: <Pencil size={18} /> },
   { key: 'files' as const, label: '文件与链接', icon: <Files size={18} /> },
   { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
   { key: 'shortcuts' as const, label: '快捷键', icon: <Keyboard size={18} /> },
+  { key: 'data' as const, label: '数据', icon: <Database size={18} /> },
   { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
 
-function SettingRow({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+function SettingRow({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   const titleId = `setting-${useId().replace(/:/g, '')}`;
   const control = isValidElement(children)
     ? cloneElement(children as ReactElement<Record<string, unknown>>, { 'aria-labelledby': titleId })
@@ -40,82 +46,197 @@ function SectionHeading({ title, description }: { title: string; description: st
   return <div className="settings-section-heading"><h2>{title}</h2><p>{description}</p></div>;
 }
 
-interface SettingsViewProps {
-  settings: AppSettings;
-  onChange: (settings: AppSettings) => void;
-  vaults: Vault[];
-  onAttachTeam: (vaultId: string) => void;
+function SettingsContent({ section, children }: { section: SettingsSection; children: ReactNode }) {
+  return (
+    <motion.div
+      className="settings-content"
+      id={`settings-panel-${section}`}
+      role="tabpanel"
+      aria-labelledby={`settings-tab-${section}`}
+      initial={{ opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2 }}
+    >
+      {children}
+    </motion.div>
+  );
 }
 
-export function SettingsView({ settings, onChange, vaults, onAttachTeam }: SettingsViewProps) {
-  const [section, setSection] = useState<SettingsSection>('editor');
-  const [syncVaultId, setSyncVaultId] = useState(vaults[0]?.id ?? '');
-  const [connection, setConnection] = useState<Record<string, ConnectionState>>({});
-  useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
-  const themeOptions = listThemes().map((theme) => ({ key: theme.id, label: theme.label }));
-  const syncVault = vaults.find((vault) => vault.id === syncVaultId) ?? vaults[0];
-  const sync = syncVault ? getSyncSettings(settings, syncVault.id, syncVault.type === 'team') : null;
-  const connectionState = syncVault ? connection[syncVault.id] ?? { status: 'idle' as const, message: '' } : null;
+function DataSection() {
+  const { session, refreshSession, legacyAvailable, setLegacyAvailable, openMigration } = useApp();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const targets = Object.values(session.legacyTargets);
 
-  function updateEditor(patch: Partial<EditorSettings>) {
-    onChange({ ...settings, editor: { ...settings.editor, ...patch } });
+  async function clearPrototype() {
+    setClearing(true);
+    try {
+      const prototype = readLegacyPrototype();
+      await clearLegacyPrototype(prototype);
+      await vaultApi.forgetLegacy(prototype.vaults.map((vault) => vault.id));
+      setLegacyAvailable(false);
+      setConfirmClear(false);
+      showNotice('原型数据已经清除，本地仓库中的内容保持不变。');
+      await refreshSession();
+    } catch (error) {
+      showNotice(`原型数据无法清除：${failureMessage(error)}`, 'error');
+    } finally {
+      setClearing(false);
+    }
   }
-  function updateFiles(patch: Partial<FileSettings>) {
-    onChange({ ...settings, files: { ...settings.files, ...patch } });
-  }
-  function updateAppearance(patch: Partial<AppearanceSettings>) {
-    onChange({ ...settings, appearance: { ...settings.appearance, ...patch } });
-  }
-  function updateSync(patch: Partial<SyncSettings>) {
-    if (!syncVault || !sync) return;
-    onChange({
-      ...settings,
-      sync: { ...settings.sync, [syncVault.id]: { ...sync, ...patch } },
+
+  return (
+    <>
+      <SectionHeading title="数据" description="原型数据迁移、仓库记录与设备会话。" />
+      <SettingRow
+        title="迁移原型数据"
+        description={legacyAvailable
+          ? '检测到浏览器原型留下的笔记，可以把它们导出为真实的本地仓库。迁移完成后原型数据仍然保留。'
+          : '没有检测到可以迁移的原型数据。'}
+      >
+        <Button type="primary" disabled={!legacyAvailable} onClick={openMigration}>打开迁移向导</Button>
+      </SettingRow>
+      {targets.length ? (
+        <div className="settings-block">
+          <strong>已经迁移的原型仓库</strong>
+          {targets.map((target) => (
+            <div className="settings-target-row" key={target.legacyVaultId}>
+              <span title={target.rootPath}>{target.rootPath}</span>
+              <span>
+                {dayjs(target.migratedAt).format('YYYY-MM-DD HH:mm')}
+                {target.report ? ` · ${target.report.written + target.report.skipped} 篇` : ''}
+                {target.report?.unresolvedAttachments.length ? ` · ${target.report.unresolvedAttachments.length} 处附件引用找不到文件` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <SettingRow title="清除原型数据" description="删除浏览器原型留下的工作区记录与正文存储，已经迁移到本地仓库的内容不受影响。这项操作与迁移分开执行，并且需要单独确认。">
+        {confirmClear ? (
+          <div className="setting-inline">
+            <span className="setting-inline-note">清除后无法恢复，确认清除？</span>
+            <Button disabled={clearing} onClick={() => setConfirmClear(false)}>取消</Button>
+            <Button type="primary" danger loading={clearing} onClick={() => void clearPrototype()}>确认清除</Button>
+          </div>
+        ) : (
+          <Button danger disabled={!legacyAvailable} onClick={() => setConfirmClear(true)}>清除原型数据</Button>
+        )}
+      </SettingRow>
+      <SettingRow title="设备会话" description="最近仓库、各仓库的界面会话与设置保存在这台设备上；正文与附件保存在各个仓库目录中。">
+        <span className="setting-value">{session.recentVaults.length} 个最近仓库 · 格式版本 {session.version}</span>
+      </SettingRow>
+    </>
+  );
+}
+
+function SyncSection({ vault }: { vault: Vault }) {
+  const { refreshSession } = useApp();
+  const [profile, setProfile] = useState<SyncProfile | null>(null);
+  const [draft, setDraft] = useState<SyncProfile | null>(null);
+  const [state, setState] = useState<SyncState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState('');
+  const [test, setTest] = useState<TestState>({ status: 'idle', message: '' });
+  const vaultId = vault.id;
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    setLoading(true);
+    setError('');
+    void onSyncChanged((next) => {
+      if (active && next.vaultId === vaultId) setState(next);
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    });
+    void vaultApi.syncProfile(vaultId)
+      .then((view) => {
+        if (!active) return;
+        setProfile(view.profile);
+        setDraft(view.profile);
+        setState(view.state);
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(failureMessage(reason));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [vaultId]);
+
+  function updateDraft(patch: Partial<SyncProfile>) {
+    setDraft((current) => {
+      if (!current) throw new Error('同步配置尚未读取完成。');
+      return { ...current, ...patch };
     });
   }
-  function updateSyncMode(mode: SyncMode) {
-    if (!syncVault) return;
-    updateSync({ mode });
-    if (mode === 'teamServer') onAttachTeam(syncVault.id);
+
+  /** 保存同步配置。团队同步会同时把仓库标记为团队仓库，界面随后刷新仓库类型与最近列表。 */
+  async function save(next: SyncProfile) {
+    setSaving(true);
+    setError('');
+    try {
+      const state = await vaultApi.saveSyncProfile(vaultId, next);
+      const reloaded = await vaultApi.syncProfile(vaultId);
+      setProfile(reloaded.profile);
+      // 草稿中尚未保存的服务器字段保持不变，只同步已经生效的同步时机与暂停状态
+      setDraft((current) => (current ? { ...current, policy: reloaded.profile.policy, paused: reloaded.profile.paused } : reloaded.profile));
+      setState(state);
+      // 团队同步会把仓库标记为团队仓库，最近列表随之刷新
+      await refreshSession();
+      showNotice('同步设置已经保存。');
+    } catch (reason) {
+      setError(failureMessage(reason));
+    } finally {
+      setSaving(false);
+    }
   }
-  function setConnectionState(vaultId: string, state: ConnectionState) {
-    setConnection((current) => ({ ...current, [vaultId]: state }));
+
+  async function syncNow() {
+    setSyncing(true);
+    setError('');
+    try {
+      setState(await vaultApi.syncNow(vaultId));
+    } catch (reason) {
+      setError(failureMessage(reason));
+    } finally {
+      setSyncing(false);
+    }
   }
 
   function testConnection() {
-    if (!syncVault || !sync || !connectionState) return;
-    if (sync.mode === 'teamServer' && !sync.teamId.trim()) {
-      setConnectionState(syncVault.id, { status: 'error', message: '团队同步需要填写团队标识。' });
-      return;
-    }
-    const url = sync.serverUrl.trim();
-    if (!URL.canParse(url)) {
-      setConnectionState(syncVault.id, { status: 'error', message: '请输入完整的 WebSocket 地址。' });
-      return;
-    }
-    const protocol = new URL(url).protocol;
+    if (!draft) return;
+    const url = draft.serverUrl.trim();
+    const protocol = URL.canParse(url) ? new URL(url).protocol : '';
     if (protocol !== 'ws:' && protocol !== 'wss:') {
-      setConnectionState(syncVault.id, { status: 'error', message: '地址需要使用 ws:// 或 wss://。' });
+      setTest({ status: 'error', message: '请输入以 ws:// 或 wss:// 开头的完整 WebSocket 地址。' });
       return;
     }
-    if (sync.requireTls && protocol !== 'wss:') {
-      setConnectionState(syncVault.id, { status: 'error', message: '当前设置要求使用 wss:// 加密连接。' });
+    if (draft.requireTls && protocol !== 'wss:') {
+      setTest({ status: 'error', message: '当前设置要求使用 wss:// 加密连接。' });
       return;
     }
-    setConnectionState(syncVault.id, { status: 'testing', message: '正在连接服务器……' });
+    setTest({ status: 'testing', message: '正在连接服务器……' });
     const socket = new WebSocket(url);
     let settled = false;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
       socket.close();
-      setConnectionState(syncVault.id, { status: 'error', message: '连接超时，请检查地址和服务器状态。' });
+      setTest({ status: 'error', message: '连接超时，请检查地址和服务器状态。' });
     }, 6000);
     socket.onopen = () => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      setConnectionState(syncVault.id, { status: 'success', message: '服务器可以完成 WebSocket 连接。' });
+      setTest({ status: 'success', message: '服务器可以完成 WebSocket 连接。' });
       socket.close();
     };
     socket.onerror = () => {
@@ -123,8 +244,99 @@ export function SettingsView({ settings, onChange, vaults, onAttachTeam }: Setti
       settled = true;
       clearTimeout(timer);
       socket.close();
-      setConnectionState(syncVault.id, { status: 'error', message: '无法连接服务器，请检查地址、加密配置和网络。' });
+      setTest({ status: 'error', message: '无法连接服务器，请检查地址、加密配置和网络。' });
     };
+  }
+
+  if (loading) return <SectionHeading title="同步" description="正在读取这个仓库的同步配置。" />;
+  if (!profile || !draft || !state) {
+    return (
+      <>
+        <SectionHeading title="同步" description="每个仓库独立保存服务器与设备配置。" />
+        <div className="sync-test-result is-error" role="alert">{error}</div>
+      </>
+    );
+  }
+  const network = draft.mode !== 'localOnly';
+  const badge = syncBadge(state);
+  const modeOptions = vault.vaultType === 'team'
+    ? [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]
+    : [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }];
+  const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
+  const policyText = profile.policy === 'background' ? '后台同步：仓库没有打开时也由这台设备的后台任务发送待同步内容。' : '仅在打开时同步：仓库关闭后暂停，下次打开时继续。';
+
+  return (
+    <>
+      <SectionHeading title="同步" description={`「${vault.name}」的同步配置保存在仓库自己的 .moni 目录中。`} />
+      <div className="sync-state-card" data-tone={badge.tone}>
+        <div>
+          <strong>{badge.label}</strong>
+          <p>
+            {policyText}
+            {state.lastSyncedAt ? ` 最近一次同步完成于 ${dayjs(state.lastSyncedAt).format('MM-DD HH:mm')}。` : ' 这个仓库还没有完成过同步。'}
+          </p>
+          {state.lastError ? <p className="sync-state-error">{state.lastError}</p> : null}
+        </div>
+        <Button icon={<Cloud size={16} />} loading={syncing} disabled={!network || state.paused} onClick={() => void syncNow()}>立即同步</Button>
+      </div>
+      <SettingRow title="同步方式" description={vault.vaultType !== 'team' && draft.mode === 'teamServer' ? '保存后这个仓库会被标记为团队仓库。' : undefined}>
+        <AnimatedSelect value={draft.mode} onChange={(mode) => updateDraft({ mode: mode as SyncMode })} options={modeOptions} aria-label="同步方式" />
+      </SettingRow>
+      <SettingRow title="同步时机" description={policyText}>
+        <AnimatedSelect
+          value={profile.policy}
+          onChange={(policy) => void save({ ...profile, policy: policy as SyncPolicy })}
+          options={[{ key: 'background', label: '后台同步' }, { key: 'whenOpen', label: '仅在打开时同步' }]}
+          aria-label="同步时机"
+          disabled={saving || !network}
+        />
+      </SettingRow>
+      <SettingRow title="暂停同步" description="暂停期间保留服务器配置与待同步内容，恢复后继续发送。">
+        <Switch checked={profile.paused} disabled={saving || !network} onChange={(paused) => void save({ ...profile, paused })} />
+      </SettingRow>
+      <SettingRow title="服务器地址" description="例如 wss://notes.example.com/sync">
+        <Input value={draft.serverUrl} onChange={(event) => updateDraft({ serverUrl: event.target.value })} placeholder="wss://notes.example.com/sync" disabled={!network} />
+      </SettingRow>
+      <SettingRow title="配对码" description="服务器第一次登记这台设备时核对的配对信息，保存在这个仓库的同步配置中。">
+        <Input type="password" autoComplete="off" value={draft.token} onChange={(event) => updateDraft({ token: event.target.value })} placeholder="服务器配对码" disabled={!network} />
+      </SettingRow>
+      {draft.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份保存在仓库中，离线或暂停同步不会清除。"><Input value={draft.teamId} onChange={(event) => updateDraft({ teamId: event.target.value })} placeholder="团队标识" /></SettingRow> : null}
+      <SettingRow title="设备名称"><Input value={draft.deviceName} onChange={(event) => updateDraft({ deviceName: event.target.value })} placeholder="例如：书房的台式机" disabled={!network} /></SettingRow>
+      <SettingRow title="仅使用加密连接" description="开启后只接受 wss:// 地址。"><Switch checked={draft.requireTls} onChange={(requireTls) => updateDraft({ requireTls })} disabled={!network} /></SettingRow>
+      {error ? <div className="sync-test-result is-error" role="alert">{error}</div> : null}
+      <div className="sync-actions">
+        <Button disabled={!network || !draft.serverUrl.trim()} onClick={testConnection}>测试连接</Button>
+        <Button type="primary" loading={saving} disabled={!dirty} onClick={() => void save(draft)}>保存同步设置</Button>
+      </div>
+      <p className="settings-note">连接测试只确认服务器能否完成 WebSocket 握手，不会发送笔记内容。{dirty ? '服务器地址等字段修改后需要保存才会生效。' : ''}</p>
+      {test.message ? <div className={`sync-test-result is-${test.status}`} role="status">{test.message}</div> : null}
+    </>
+  );
+}
+
+interface SettingsViewProps {
+  /** 当前仓库；启动器中没有活动仓库时为空。 */
+  vault: Vault | null;
+}
+
+export function SettingsView({ vault }: SettingsViewProps) {
+  const { settings, updateSettings, settingsOpen, settingsSection } = useApp();
+  const [section, setSection] = useState<SettingsSection>(settingsSection ?? 'editor');
+  useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
+  const themeOptions = listThemes().map((theme) => ({ key: theme.id, label: theme.label }));
+
+  useEffect(() => {
+    if (settingsOpen && settingsSection) setSection(settingsSection);
+  }, [settingsOpen, settingsSection]);
+
+  function updateEditor(patch: Partial<EditorSettings>) {
+    updateSettings((current) => ({ ...current, editor: { ...current.editor, ...patch } }));
+  }
+  function updateFiles(patch: Partial<FileSettings>) {
+    updateSettings((current) => ({ ...current, files: { ...current.files, ...patch } }));
+  }
+  function updateAppearance(patch: Partial<AppearanceSettings>) {
+    updateSettings((current) => ({ ...current, appearance: { ...current.appearance, ...patch } }));
   }
 
   return (
@@ -159,7 +371,7 @@ export function SettingsView({ settings, onChange, vaults, onAttachTeam }: Setti
         ))}
       </div>
       <Scrollbar className="settings-scroll" height="100%" thumbColor="var(--animal-primary-color-active)" thumbSize={9}>
-        <SettingsContent key={section} section={section}>
+        <SettingsContent section={section}>
           {section === 'editor' ? (
             <>
               <SectionHeading title="编辑器" description="调整输入、排版和 Markdown 编辑行为。" />
@@ -209,7 +421,7 @@ export function SettingsView({ settings, onChange, vaults, onAttachTeam }: Setti
               <SettingRow title="显示快捷功能栏"><Switch checked={settings.appearance.showQuickRail} onChange={(showQuickRail) => updateAppearance({ showQuickRail })} /></SettingRow>
               <SettingRow title="显示笔记信息栏"><Switch checked={settings.appearance.showRightPanel} onChange={(showRightPanel) => updateAppearance({ showRightPanel })} /></SettingRow>
               <SettingRow title="显示双层点阵背景"><Switch checked={settings.appearance.backgroundPattern} onChange={(backgroundPattern) => updateAppearance({ backgroundPattern })} disabled={settings.appearance.lowPowerMode} /></SettingRow>
-              <SettingRow title="动态效果">
+              <SettingRow title="动态效果" description="减少动态效果会关闭界面过渡动画，开屏界面保持静态的品牌与文字。">
                 <AnimatedSelect value={settings.appearance.motion} onChange={(motion) => updateAppearance({ motion: motion as AppearanceSettings['motion'] })} options={[{ key: 'system', label: '跟随系统' }, { key: 'full', label: '完整动效' }, { key: 'reduced', label: '减少动态效果' }]} aria-label="动态效果" disabled={settings.appearance.lowPowerMode} />
               </SettingRow>
               <SettingRow title="低负载模式" description="暂停装饰背景和非必要动画，延长后台分析间隔。"><Switch checked={settings.appearance.lowPowerMode} onChange={(lowPowerMode) => updateAppearance({ lowPowerMode })} /></SettingRow>
@@ -218,57 +430,20 @@ export function SettingsView({ settings, onChange, vaults, onAttachTeam }: Setti
           {section === 'shortcuts' ? (
             <>
               <SectionHeading title="快捷键" description="查看、录制和恢复应用命令绑定。" />
-              <ShortcutSettings settings={settings} onChange={onChange} />
+              <ShortcutSettings settings={settings} onChange={(next) => updateSettings(() => next)} />
             </>
           ) : null}
-          {section === 'sync' && syncVault && sync && connectionState ? (
-            <>
-              <SectionHeading title="同步" description="每个 Vault 独立保存服务器和设备配置。" />
-              <SettingRow title="当前仓库">
-                <AnimatedSelect value={syncVault.id} onChange={setSyncVaultId} options={vaults.map((vault) => ({ key: vault.id, label: vault.name }))} aria-label="同步仓库" />
-              </SettingRow>
-              <SettingRow title="同步方式">
-                <AnimatedSelect
-                  value={sync.mode}
-                  onChange={(mode) => updateSyncMode(mode as SyncSettings['mode'])}
-                  options={syncVault.type === 'personal' ? [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }] : [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]}
-                  aria-label="同步方式"
-                />
-              </SettingRow>
-              <SettingRow title="服务器地址" description="例如 wss://notes.example.com/sync">
-                <Input value={sync.serverUrl} onChange={(event) => updateSync({ serverUrl: event.target.value })} placeholder="wss://notes.example.com/sync" disabled={sync.mode === 'localOnly'} />
-              </SettingRow>
-              {sync.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份独立保存，离线或暂停同步不会清除。"><Input value={sync.teamId} onChange={(event) => updateSync({ teamId: event.target.value })} placeholder="团队 UUID" /></SettingRow> : null}
-              <SettingRow title="设备名称"><Input value={sync.deviceName} onChange={(event) => updateSync({ deviceName: event.target.value })} disabled={sync.mode === 'localOnly'} /></SettingRow>
-              <SettingRow title="仅使用加密连接"><Switch checked={sync.requireTls} onChange={(requireTls) => updateSync({ requireTls })} disabled={sync.mode === 'localOnly'} /></SettingRow>
-              <div className="sync-test-panel">
-                <div>
-                  <strong>{sync.mode === 'localOnly' ? '当前内容仅保存在这台设备' : '检查服务器连接'}</strong>
-                  <p>连接测试只确认服务器能否完成 WebSocket 握手，不会修改笔记内容。</p>
-                </div>
-                <Button type="primary" loading={connectionState.status === 'testing'} disabled={sync.mode === 'localOnly' || !sync.serverUrl.trim()} onClick={testConnection}>测试连接</Button>
-              </div>
-              {connectionState.message ? <div className={`sync-test-result is-${connectionState.status}`} role="status">{connectionState.message}</div> : null}
-            </>
+          {section === 'data' ? <DataSection /> : null}
+          {section === 'sync' ? (
+            vault ? <SyncSection vault={vault} /> : (
+              <>
+                <SectionHeading title="同步" description="每个仓库独立保存服务器与设备配置。" />
+                <p className="settings-note">同步设置属于单个仓库。打开一个仓库后，可以在这里设置它的服务器、同步时机与暂停状态。</p>
+              </>
+            )
           ) : null}
         </SettingsContent>
       </Scrollbar>
     </div>
-  );
-}
-
-function SettingsContent({ section, children }: { section: SettingsSection; children: ReactNode }) {
-  return (
-    <motion.div
-      className="settings-content"
-      id={`settings-panel-${section}`}
-      role="tabpanel"
-      aria-labelledby={`settings-tab-${section}`}
-      initial={{ opacity: 0, y: 5 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
-    >
-      {children}
-    </motion.div>
   );
 }

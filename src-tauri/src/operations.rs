@@ -2,15 +2,16 @@ use crate::model::*;
 use crate::storage::{
     atomic_write, ensure_within, path_from_unix, path_to_unix, validate_name, AppState,
 };
+use crate::sync::SyncOperation;
 use crate::vault::{
-    all_nodes, check_tree_revision, complete_node_operation, connection, node_by_id,
-    operation_result, vault_root, write_journal,
+    all_nodes, check_tree_revision, commit_journal, complete_node_operation, connection, copy_tree,
+    discard_journal, full_node, move_entry, node_by_id, operation_result, read_flat, vault_root,
+    write_journal,
 };
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
-use walkdir::WalkDir;
 
 fn join_relative(parent: &str, name: &str) -> String {
     if parent.is_empty() {
@@ -26,38 +27,12 @@ fn parent_path(path: &str) -> String {
         .unwrap_or_default()
 }
 
-fn full_node(state: &AppState, vault_id: &str, node_id: &str) -> Result<TreeNode, String> {
-    let workspace = state
-        .workspace
-        .lock()
-        .map_err(|_| "工作区锁已失效。".to_string())?;
-    let vault = workspace
-        .vaults
-        .iter()
-        .find(|vault| vault.id == vault_id)
-        .ok_or_else(|| "找不到目标 Vault。".to_string())?;
-    fn find(nodes: &[TreeNode], id: &str) -> Option<TreeNode> {
-        for node in nodes {
-            if node.id == id {
-                return Some(node.clone());
-            }
-            if let Some(children) = &node.children {
-                if let Some(found) = find(children, id) {
-                    return Some(found);
-                }
-            }
-        }
-        None
-    }
-    find(&vault.nodes, node_id).ok_or_else(|| "目录树目标已经变化，请刷新后重试。".into())
-}
-
 fn ensure_available(
     nodes: &[TreeNode],
     parent: &str,
     file_name: &str,
     excluded_id: Option<&str>,
-) -> Result<(), String> {
+) -> CoreResult<()> {
     if nodes.iter().any(|node| {
         parent_path(&node.path) == parent
             && Some(node.id.as_str()) != excluded_id
@@ -67,7 +42,7 @@ fn ensure_available(
                 .to_string_lossy()
                 .eq_ignore_ascii_case(file_name)
     }) {
-        return Err(format!("同一目录中已经存在名为「{file_name}」的内容。"));
+        return Err(format!("同一目录中已经存在名为「{file_name}」的内容。").into());
     }
     Ok(())
 }
@@ -124,7 +99,7 @@ fn unique_copy_name(nodes: &[TreeNode], parent: &str, source: &TreeNode) -> Stri
     }
 }
 
-fn note_name(name: &str) -> Result<String, String> {
+fn note_name(name: &str) -> CoreResult<String> {
     let trimmed = name.trim();
     let without_extension = if trimmed.to_ascii_lowercase().ends_with(".md") {
         &trimmed[..trimmed.len() - 3]
@@ -134,7 +109,7 @@ fn note_name(name: &str) -> Result<String, String> {
     validate_name(without_extension)
 }
 
-fn target_path(root: &Path, relative: &str) -> Result<PathBuf, String> {
+fn target_path(root: &Path, relative: &str) -> CoreResult<PathBuf> {
     let target = path_from_unix(root, relative)?;
     ensure_within(root, &target)?;
     Ok(target)
@@ -145,13 +120,13 @@ fn prepare(
     vault_id: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<(PathBuf, rusqlite::Connection, Option<NodeOperationResult>), String> {
+) -> CoreResult<(PathBuf, rusqlite::Connection, Option<NodeOperationResult>)> {
     let root = vault_root(state, vault_id)?;
     let database = connection(&root)?;
     if let Some(result) = operation_result(&database, operation_id)? {
         return Ok((root, database, Some(result)));
     }
-    check_tree_revision(state, vault_id, base_tree_revision)?;
+    check_tree_revision(&database, base_tree_revision)?;
     Ok((root, database, None))
 }
 
@@ -174,10 +149,28 @@ fn journal(
     }
 }
 
-fn mark_file_committed(root: &Path, record: &JournalRecord) -> Result<(), String> {
-    let mut committed = record.clone();
-    committed.phase = "fileCommitted".into();
-    write_journal(root, &committed)
+/// 事务日志保护下的文件操作：文件阶段失败时清理日志，成功后标记为已提交。
+fn guarded_file_operation(
+    root: &Path,
+    record: &JournalRecord,
+    action: impl FnOnce() -> CoreResult<()>,
+) -> CoreResult<()> {
+    write_journal(root, record)?;
+    match action() {
+        Ok(()) => commit_journal(root, record),
+        Err(error) => {
+            discard_journal(root, &record.operation_id)?;
+            Err(error)
+        }
+    }
+}
+
+fn note_ids(identities: &[NodeIdentity]) -> Vec<&str> {
+    identities
+        .iter()
+        .filter(|identity| identity.kind == NodeKind::Note)
+        .map(|identity| identity.id.as_str())
+        .collect()
 }
 
 pub fn create_note(
@@ -188,11 +181,9 @@ pub fn create_note(
     initial_content: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -230,10 +221,18 @@ pub fn create_note(
         }],
         None,
     );
-    write_journal(&root, &record)?;
-    atomic_write(&target, initial_content.as_bytes())?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, Some(id), None)
+    guarded_file_operation(&root, &record, || {
+        atomic_write(&target, initial_content.as_bytes())
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        Some(id.clone()),
+        None,
+        &[id.as_str()],
+        Vec::new(),
+    )
 }
 
 pub fn create_folder(
@@ -243,11 +242,9 @@ pub fn create_folder(
     name: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -284,14 +281,22 @@ pub fn create_folder(
         }],
         None,
     );
-    write_journal(&root, &record)?;
-    fs::create_dir(&target)
-        .map_err(|error| format!("无法创建目录 {}：{error}", target.display()))?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, Some(id), None)
+    guarded_file_operation(&root, &record, || {
+        fs::create_dir(&target)
+            .map_err(|error| format!("无法创建目录 {}：{error}", target.display()).into())
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        Some(id),
+        None,
+        &[],
+        Vec::new(),
+    )
 }
 
-fn target_path_relative(root: &Path, target: &Path) -> Result<String, String> {
+fn target_path_relative(root: &Path, target: &Path) -> CoreResult<String> {
     path_to_unix(
         target
             .strip_prefix(root)
@@ -320,7 +325,7 @@ fn moved_identities(
                 } else {
                     node.name.clone()
                 },
-                kind: node.kind.clone(),
+                kind: node.kind,
             }
         })
         .collect()
@@ -333,11 +338,9 @@ pub fn rename_node(
     name: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -358,7 +361,15 @@ pub fn rename_node(
     ensure_available(&nodes, &parent, &file_name, Some(node_id))?;
     let relative = join_relative(&parent, &file_name);
     if relative == source.path {
-        return complete_node_operation(state, vault_id, operation_id, Some(node_id.into()), None);
+        return complete_node_operation(
+            state,
+            vault_id,
+            operation_id,
+            Some(node_id.into()),
+            None,
+            &[],
+            Vec::new(),
+        );
     }
     let source_path = target_path(&root, &source.path)?;
     let target = target_path(&root, &relative)?;
@@ -371,11 +382,20 @@ pub fn rename_node(
         identities,
         None,
     );
-    write_journal(&root, &record)?;
-    fs::rename(&source_path, &target)
-        .map_err(|error| format!("无法重命名 {}：{error}", source_path.display()))?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, Some(node_id.into()), None)
+    let puts = note_ids(&record.identities);
+    guarded_file_operation(&root, &record, || {
+        move_entry(&source_path, &target)
+            .map_err(|error| format!("无法重命名 {}：{error}", source_path.display()).into())
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        Some(node_id.into()),
+        None,
+        &puts,
+        Vec::new(),
+    )
 }
 
 pub fn move_node(
@@ -385,11 +405,9 @@ pub fn move_node(
     target_folder_id: Option<&str>,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -415,7 +433,15 @@ pub fn move_node(
         .map(|node| node.path.clone())
         .unwrap_or_default();
     if parent == parent_path(&source.path) {
-        return complete_node_operation(state, vault_id, operation_id, Some(node_id.into()), None);
+        return complete_node_operation(
+            state,
+            vault_id,
+            operation_id,
+            Some(node_id.into()),
+            None,
+            &[],
+            Vec::new(),
+        );
     }
     let file_name = Path::new(&source.path)
         .file_name()
@@ -435,11 +461,20 @@ pub fn move_node(
         identities,
         None,
     );
-    write_journal(&root, &record)?;
-    fs::rename(&source_path, &target)
-        .map_err(|error| format!("无法移动 {}：{error}", source_path.display()))?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, Some(node_id.into()), None)
+    let puts = note_ids(&record.identities);
+    guarded_file_operation(&root, &record, || {
+        move_entry(&source_path, &target)
+            .map_err(|error| format!("无法移动 {}：{error}", source_path.display()).into())
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        Some(node_id.into()),
+        None,
+        &puts,
+        Vec::new(),
+    )
 }
 
 fn duplicate_identities(
@@ -463,39 +498,10 @@ fn duplicate_identities(
                 } else {
                     node.name.clone()
                 },
-                kind: node.kind.clone(),
+                kind: node.kind,
             }
         })
         .collect()
-}
-
-fn copy_to_staging(source: &Path, staging: &Path) -> Result<(), String> {
-    if source.is_file() {
-        if let Some(parent) = staging.parent() {
-            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        }
-        fs::copy(source, staging)
-            .map_err(|error| format!("无法复制文件 {}：{error}", source.display()))?;
-        return Ok(());
-    }
-    for entry in WalkDir::new(source).follow_links(false) {
-        let entry = entry.map_err(|error| format!("复制目录时扫描失败：{error}"))?;
-        if entry.file_type().is_symlink() {
-            return Err(format!("复制内容包含符号链接：{}", entry.path().display()));
-        }
-        let relative = entry
-            .path()
-            .strip_prefix(source)
-            .map_err(|error| error.to_string())?;
-        let target = staging.join(relative);
-        if entry.file_type().is_dir() {
-            fs::create_dir_all(&target).map_err(|error| error.to_string())?;
-        } else {
-            fs::copy(entry.path(), &target)
-                .map_err(|error| format!("无法复制 {}：{error}", entry.path().display()))?;
-        }
-    }
-    Ok(())
 }
 
 pub fn duplicate_node(
@@ -504,11 +510,9 @@ pub fn duplicate_node(
     node_id: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -535,16 +539,28 @@ pub fn duplicate_node(
         identities,
         None,
     );
-    write_journal(&root, &record)?;
-    let staging = root.join(".moni").join("staging").join(operation_id);
+    let puts = note_ids(&record.identities);
+    let staging = root
+        .join(".moni")
+        .join("staging")
+        .join(crate::storage::safe_file_name(operation_id));
     if staging.exists() {
         fs::remove_dir_all(&staging).map_err(|error| format!("无法清理复制暂存目录：{error}"))?;
     }
-    copy_to_staging(&source_path, &staging)?;
-    fs::rename(&staging, &target)
-        .map_err(|error| format!("无法提交副本 {}：{error}", target.display()))?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, selected_id, None)
+    copy_tree(&source_path, &staging)?;
+    guarded_file_operation(&root, &record, || {
+        move_entry(&staging, &target)
+            .map_err(|error| format!("无法提交副本 {}：{error}", target.display()).into())
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        selected_id,
+        None,
+        &puts,
+        Vec::new(),
+    )
 }
 
 pub fn delete_node(
@@ -553,30 +569,28 @@ pub fn delete_node(
     node_id: &str,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
     }
     let source = node_by_id(&database, vault_id, node_id)?;
-    let source_full = full_node(state, vault_id, node_id)?;
+    let source_full = full_node(&read_flat(&database, vault_id)?, node_id)?;
     let source_path = target_path(&root, &source.path)?;
     let trash_id = Uuid::new_v4().to_string();
     let storage_path = format!(".moni/trash/{trash_id}");
     let target = target_path(&root, &storage_path)?;
-    let original_path = source.path.clone();
     let entry = TrashEntry {
         id: trash_id,
         vault_id: vault_id.into(),
-        original_path,
+        original_path: source.path.clone(),
         deleted_at: chrono::Utc::now().to_rfc3339(),
-        node: source_full,
+        node: source_full.clone(),
         storage_path: storage_path.clone(),
     };
+    let removes = SyncOperation::removes_for_node(&source_full, vault_id, operation_id);
     let record = journal(
         operation_id,
         "delete",
@@ -585,12 +599,20 @@ pub fn delete_node(
         Vec::new(),
         Some(entry),
     );
-    write_journal(&root, &record)?;
-    fs::rename(&source_path, &target)
-        .map_err(|error| format!("无法移入回收站 {}：{error}", source_path.display()))?;
-    mark_file_committed(&root, &record)?;
+    guarded_file_operation(&root, &record, || {
+        move_entry(&source_path, &target)
+            .map_err(|error| format!("无法移入回收站 {}：{error}", source_path.display()).into())
+    })?;
     let trash_entry = record.trash_entry.clone();
-    complete_node_operation(state, vault_id, operation_id, None, trash_entry)
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        None,
+        trash_entry,
+        &[],
+        removes,
+    )
 }
 
 pub fn restore_trash(
@@ -600,11 +622,9 @@ pub fn restore_trash(
     target_folder_id: Option<&str>,
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -637,6 +657,7 @@ pub fn restore_trash(
     let source_path = target_path(&root, &entry.storage_path)?;
     let target = target_path(&root, &relative)?;
     let identities = nodes_for_restore(&entry.node, &relative, &entry.node.name);
+    let selected_id = record_selected(&entry);
     let record = journal(
         operation_id,
         "restore",
@@ -645,23 +666,24 @@ pub fn restore_trash(
         identities,
         Some(entry),
     );
-    write_journal(&root, &record)?;
-    fs::rename(&source_path, &target)
-        .map_err(|error| format!("无法恢复 {}：{error}", source_path.display()))?;
-    mark_file_committed(&root, &record)?;
+    let puts = note_ids(&record.identities);
+    guarded_file_operation(&root, &record, || {
+        move_entry(&source_path, &target)
+            .map_err(|error| format!("无法恢复 {}：{error}", source_path.display()).into())
+    })?;
     complete_node_operation(
         state,
         vault_id,
         operation_id,
-        Some(
-            record
-                .trash_entry
-                .as_ref()
-                .map(|entry| entry.node.id.clone())
-                .unwrap_or_default(),
-        ),
+        selected_id,
         None,
+        &puts,
+        Vec::new(),
     )
+}
+
+fn record_selected(entry: &TrashEntry) -> Option<String> {
+    Some(entry.node.id.clone())
 }
 
 fn nodes_for_restore(node: &TreeNode, target: &str, target_name: &str) -> Vec<NodeIdentity> {
@@ -669,7 +691,7 @@ fn nodes_for_restore(node: &TreeNode, target: &str, target_name: &str) -> Vec<No
         id: node.id.clone(),
         path: target.into(),
         name: target_name.into(),
-        kind: node.kind.clone(),
+        kind: node.kind,
     }];
     if let Some(children) = &node.children {
         for child in children {
@@ -696,11 +718,9 @@ pub fn import_asset(
     data: &[u8],
     base_tree_revision: i64,
     operation_id: &str,
-) -> Result<NodeOperationResult, String> {
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
-    let _guard = lock
-        .lock()
-        .map_err(|_| "Vault 操作锁已失效。".to_string())?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
     if let Some(result) = existing {
         return Ok(result);
@@ -775,11 +795,20 @@ pub fn import_asset(
         identities,
         None,
     );
-    write_journal(&root, &record)?;
     let folder = target_path(&root, &folder_path)?;
-    fs::create_dir_all(&folder)
-        .map_err(|error| format!("无法创建附件目录 {}：{error}", folder.display()))?;
-    atomic_write(&target, data)?;
-    mark_file_committed(&root, &record)?;
-    complete_node_operation(state, vault_id, operation_id, Some(asset_id), None)
+    guarded_file_operation(&root, &record, || {
+        fs::create_dir_all(&folder).map_err(|error| {
+            CommandError::from(format!("无法创建附件目录 {}：{error}", folder.display()))
+        })?;
+        atomic_write(&target, data)
+    })?;
+    complete_node_operation(
+        state,
+        vault_id,
+        operation_id,
+        Some(asset_id),
+        None,
+        &[],
+        Vec::new(),
+    )
 }

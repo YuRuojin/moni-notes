@@ -48,12 +48,12 @@ function itemsFor(kind: string): (CommandId | 'separator')[] {
       return ['note.create', 'folder.create', 'separator', 'node.rename', 'node.duplicate', 'node.move', 'node.delete', 'separator', 'node.reveal'];
     case 'tree-asset':
       return ['node.open', 'separator', 'node.rename', 'node.duplicate', 'node.delete', 'separator', 'node.reveal'];
-    case 'vault':
-      return ['note.create', 'folder.create', 'separator', 'vault.rescan', 'vault.reveal', 'vault.settings', 'separator', 'vault.close'];
-    case 'vault-unavailable':
-      return ['vault.reopen', 'vault.relocate', 'vault.removeMount'];
     case 'tree-blank':
-      return ['vault.create', 'workspace.openVault', 'separator', 'tree.expandAll', 'tree.collapseAll'];
+      return ['note.create', 'folder.create', 'separator', 'tree.expandAll', 'tree.collapseAll'];
+    case 'vault-menu':
+      return ['vault.rescan', 'vault.reveal', 'separator', 'vault.settings', 'separator', 'vault.close'];
+    case 'recent-vault':
+      return ['vault.open', 'workspace.openNewWindow', 'separator', 'vault.reveal', 'vault.copy', 'vault.settings', 'separator', 'vault.relocate', 'vault.removeRecent'];
     case 'search-result':
       return ['node.open', 'link.reveal', 'node.duplicate', 'node.delete', 'separator', 'node.copyPath'];
     case 'outline':
@@ -72,6 +72,7 @@ function itemsFor(kind: string): (CommandId | 'separator')[] {
 }
 
 function iconFor(command: CommandId) {
+  if (command === 'workspace.openNewWindow') return <ExternalLink size={16} />;
   if (command.includes('undo')) return <Undo2 size={16} />;
   if (command.includes('redo')) return <RotateCcw size={16} />;
   if (command.includes('cut')) return <Scissors size={16} />;
@@ -90,7 +91,7 @@ function iconFor(command: CommandId) {
   if (command.includes('reveal') || command.includes('relocate')) return <MapPin size={16} />;
   if (command.includes('rescan')) return <RefreshCw size={16} />;
   if (command.includes('settings')) return <Settings size={16} />;
-  if (command.includes('close') || command.includes('cancel') || command.includes('removeMount')) return <X size={16} />;
+  if (command.includes('close') || command.includes('cancel') || command.includes('remove')) return <X size={16} />;
   if (command.includes('reset')) return <RotateCcw size={16} />;
   return <ExternalLink size={16} />;
 }
@@ -104,8 +105,9 @@ function contextFromElement(element: HTMLElement): { context: CommandContext; ki
   if (!declared) return { kind: '', context: { scope: 'global', element } };
   const kind = declared.dataset.menuContext ?? '';
   const scope = kind === 'editor' || kind === 'editor-link' || kind === 'editor-asset' ? 'editor'
-    : kind.startsWith('tree-') || kind === 'vault' || kind === 'vault-unavailable' ? 'tree'
-      : kind === 'input' ? 'input' : 'global';
+    : kind.startsWith('tree-') ? 'tree'
+      : kind === 'recent-vault' ? 'launcher'
+        : kind === 'input' ? 'input' : 'global';
   const context: CommandContext = {
     scope,
     element: declared,

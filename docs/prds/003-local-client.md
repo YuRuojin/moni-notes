@@ -5,35 +5,35 @@ Updated: 2026-12-05
 
 ## 交付范围
 
-阶段一交付 Windows 和 Android 客户端，覆盖 Vault 创建与打开、本地文件夹挂载、目录树、Markdown 实时编辑、全局上下文菜单、快捷键、搜索、双向链接、附件、本地历史和内部扩展 API。
+阶段一交付 Windows 和 Android 客户端，覆盖 Vault 创建与打开、本地文件夹初始化、目录树、Markdown 实时编辑、全局上下文菜单、快捷键、搜索、双向链接、附件、本地历史和内部扩展 API。
 
 团队 Vault 在本阶段可以作为本地 Vault 创建和使用。网络同步按照 [PRD-004](004-sync-and-harmonyos.md) 交付。
 
 ## Vault 管理
 
-- `LOCAL-VAULT-001` 支持创建、打开、切换、关闭和重新挂载 Vault。
+- `LOCAL-VAULT-001` 支持创建、打开、切换、关闭和重新打开 Vault，每个窗口只加载一个活动 Vault。
 - `LOCAL-VAULT-002` 创建 Vault 时建立 `.moni` 目录、SQLite 元数据、搜索索引、历史、回收站和文件变更日志。
 - `LOCAL-VAULT-003` Vault 中的 `.md` 文件可以被其他编辑器直接读取和修改。
 - `LOCAL-VAULT-004` 文件监视器处理外部新增、修改、移动和删除。
-- `LOCAL-VAULT-005` 应用启动和恢复前台时执行增量扫描，补齐文件监视器可能遗漏的事件。
+- `LOCAL-VAULT-005` 当前 Vault 在首屏显示后执行后台增量扫描，恢复前台时补齐文件监视器可能遗漏的事件，扫描不得阻塞缓存目录恢复与正文输入。
 - `LOCAL-VAULT-006` 外部文件身份无法确定时进入人工确认，禁止仅根据内容相同自动合并。
 - `LOCAL-VAULT-007` 个人 Vault 与团队 Vault 使用独立根目录和内部状态。
 - `LOCAL-VAULT-008` 打开已有本地文件夹时复用有效 `.moni` 身份；普通文件夹必须经过用户确认后初始化，已有正文不得被改写。
-- `LOCAL-VAULT-009` 挂载记录保存规范化根目录引用，并处理重复挂载、根目录嵌套、目录移动、权限失效和应用重启恢复。
-- `LOCAL-VAULT-010` 本地文件夹打开流程与验收遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。
+- `LOCAL-VAULT-009` 最近仓库记录保存规范化根目录引用，并处理重复记录、根目录嵌套、目录移动、权限失效和应用重启恢复。
+- `LOCAL-VAULT-010` 本地文件夹打开流程与验收遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)，首次启动、单仓库会话和快速切换遵循 [PRD-009](009-vault-launcher-and-single-vault-session.md)。
 
 ## 左侧目录树
 
 - `TREE-001` 支持新建笔记、新建目录、重命名、移动、复制和删除。
 - `TREE-002` 支持拖拽调整目录位置。
 - `TREE-003` 笔记节点隐藏 `.md` 后缀，其他资源显示明确类型图标。
-- `TREE-004` 保存每个 Vault 的目录展开状态与浏览位置。
+- `TREE-004` 按 Vault 独立保存目录展开状态与浏览位置，切换时恢复目标 Vault 的界面会话。
 - `TREE-005` 显示未保存、外部修改、附件错误和冲突状态。
 - `TREE-006` 大目录必须虚拟化，只创建可见节点的 DOM。
 - `TREE-007` 文件变化使用增量事件更新，禁止重建整棵树。
 - `TREE-008` 删除进入 Vault 回收站，记录原路径、删除时间和关联资源。
 - `TREE-009` 与笔记关联的附件目录可以作为该笔记的资源子节点显示。
-- `TREE-010` Vault 平铺顺序、隐藏与显示设置遵循 [PRD-002](002-workspace-vault-and-access.md)。
+- `TREE-010` 目录树只显示当前窗口的活动 Vault，仓库切换与多窗口规则遵循 [PRD-009](009-vault-launcher-and-single-vault-session.md)。
 - `TREE-011` 目录操作目标与当前打开文档分别维护，菜单和快捷键不得依赖当前正文推断文件目标。
 - `TREE-012` 全局上下文菜单、复制、重命名、删除和默认快捷键遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。
 
@@ -85,7 +85,7 @@ Updated: 2026-12-05
 - `SEARCH-001` SQLite FTS5 保存可重建的全文索引。
 - `SEARCH-002` 中文内容和查询使用相同的分词处理。
 - `SEARCH-003` 搜索结果分页并虚拟化，摘要来自原始正文。
-- `SEARCH-004` 默认搜索当前 Vault，其他范围由用户明确选择。
+- `SEARCH-004` 主界面只搜索当前 Vault；MCP、插件和其他高级调用必须显式指定获得授权的目标 Vault。
 - `SEARCH-005` 文件与索引事件异步处理，不得阻塞正文输入。
 
 链接系统支持：
@@ -117,8 +117,8 @@ Rust 核心必须使用成熟 Markdown AST 库提取链接及其源码位置。�
 
 | 接口 | 职责 |
 | --- | --- |
-| `VaultAPI` | 创建、打开、配置和挂载 Vault |
-| `WorkspaceAPI` | 保存挂载记录、根目录引用、目录操作目标和设备界面状态 |
+| `VaultAPI` | 创建、打开、配置和切换 Vault |
+| `WorkspaceAPI` | 保存最近仓库、根目录引用、窗口活动 Vault 和各 Vault 独立界面状态 |
 | `DocumentAPI` | 创建、读取、修改、移动和删除文档 |
 | `SearchAPI` | 搜索、反向链接和标签查询 |
 | `AssetAPI` | 附件入库、引用、缩略图和清理 |

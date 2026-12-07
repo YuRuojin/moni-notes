@@ -14,6 +14,7 @@
       {
         "title": "Moni Notes",
         "label": "main",
+        "create": false,
         "width": 1440,
         "height": 960,
         "minWidth": 900,
@@ -23,7 +24,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:5173 wss: ws:"
+      "csp": "default-src 'self'; script-src 'self' 'sha256-Ts7pW9xxrPv4KNqRUCkg1WyqsHYpdCbVHWFRZ1Py2XU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:5173 wss: ws:",
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

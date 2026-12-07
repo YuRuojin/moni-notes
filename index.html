@@ -3,13 +3,382 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f3df" />
+    <meta name="theme-color" content="__MONI_SPLASH_THEME_COLOR__" />
     <meta name="description" content="Moni Notes，本地优先的 Markdown 笔记工作台" />
     <link rel="icon" type="image/png" href="/moni-notes.png" />
     <title>Moni Notes</title>
+    <!-- 启动脚本内联在页面中，不依赖任何网络请求：
+         偏好在首次绘制之前生效，主题、强调色与动态效果来自原生窗口注入的最小启动配置；
+         应用脚本没有加载或没有完成启动时，这里在开屏界面上原位显示错误与恢复操作。
+         内容安全策略以内容哈希允许这一段脚本，vite.config.ts 在构建时校验哈希与脚本内容一致 -->
+    <script id="moni-boot">
+      (function () {
+        'use strict';
+
+        var boot = window.__MONI_BOOT__;
+        var root = document.documentElement;
+        var dark = Boolean(boot && boot.theme === 'dark');
+        root.dataset.theme = dark ? 'dark' : 'light';
+        if (boot && boot.accent) root.dataset.accent = boot.accent;
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        var media = window.matchMedia('(prefers-reduced-motion: reduce)');
+        if ((boot && (boot.motion === 'reduced' || boot.lowPower)) || media.matches) root.dataset.motion = 'reduced';
+
+        // 文档上的标记来自应用设置与开屏开始时的系统偏好；系统偏好在开屏期间改变时以当前取值为准
+        function reducedMotion() {
+          return root.dataset.motion === 'reduced' || media.matches;
+        }
+
+        var replaced = false;
+        var failed = false;
+
+        function reload() {
+          window.location.reload();
+        }
+
+        function show(stage, message, actions) {
+          if (replaced) return;
+          failed = true;
+          performance.mark('moni:boot-failed');
+          document.getElementById('moni-splash-decoration').hidden = true;
+          document.getElementById('moni-splash-error-stage').textContent = stage;
+          var messageBox = document.getElementById('moni-splash-error-message');
+          var actionsBox = document.getElementById('moni-splash-actions');
+          messageBox.textContent = message;
+          actionsBox.textContent = '';
+          (actions && actions.length ? actions : [{ label: '重新加载', run: reload }]).forEach(function (action) {
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'moni-splash-button';
+            button.textContent = action.label;
+            button.addEventListener('click', function () {
+              button.disabled = true;
+              action.run();
+            });
+            actionsBox.appendChild(button);
+          });
+          document.getElementById('moni-splash-error').hidden = false;
+          var first = actionsBox.querySelector('button');
+          if (first) first.focus();
+        }
+
+        window.moniSplash = {
+          replace: function () {
+            if (replaced) return;
+            replaced = true;
+            performance.mark('moni:splash-replaced');
+            document.getElementById('moni-app').hidden = false;
+            var splash = document.getElementById('moni-splash');
+            if (reducedMotion()) {
+              splash.remove();
+              return;
+            }
+            splash.classList.add('is-leaving');
+            window.setTimeout(function () {
+              splash.remove();
+            }, 170);
+          },
+          fail: show,
+          clearFailure: function () {
+            if (replaced) return;
+            failed = false;
+            document.getElementById('moni-splash-error').hidden = true;
+            document.getElementById('moni-splash-decoration').hidden = false;
+          },
+        };
+
+        // 全局错误只在没有展示过其他失败时接管开屏界面，应用自己报告的失败带有更具体的恢复操作
+        window.addEventListener('error', function (event) {
+          if (replaced || failed) return;
+          var target = event.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            show('界面资源加载失败', '无法加载界面脚本或样式，请检查安装是否完整后重新加载。', [{ label: '重新加载', run: reload }]);
+            return;
+          }
+          show('界面脚本运行失败', (event.message || '未知错误') + '\n请重新加载；问题持续出现时请查看启动记录。', [{ label: '重新加载', run: reload }]);
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (replaced || failed) return;
+          var reason = event.reason;
+          show('界面初始化失败', reason && reason.message ? reason.message : String(reason), [{ label: '重新加载', run: reload }]);
+        });
+
+        window.addEventListener('vite:preloadError', function () {
+          if (replaced || failed) return;
+          show('界面资源加载失败', '界面模块没有加载成功，请重新加载。', [{ label: '重新加载', run: reload }]);
+        });
+
+        window.setTimeout(function () {
+          if (!replaced && !failed) show('界面加载超时', '界面脚本在 30 秒内没有完成启动，请重新加载。', [{ label: '重新加载', run: reload }]);
+        }, 30000);
+
+        // 静态开屏界面在第一帧绘制之前可见。与 Rust 的启动记录使用同一时间基准（系统时间），记录失败只影响诊断数据
+        requestAnimationFrame(function () {
+          performance.mark('moni:static-visible');
+          var internals = window.__TAURI_INTERNALS__;
+          if (internals && typeof internals.invoke === 'function') {
+            internals.invoke('startup_stage', { stage: 'static-visible', atMs: Date.now(), origin: 'webview', detail: null })
+              .catch(function (error) {
+                console.error('无法记录启动阶段 static-visible', error);
+              });
+          }
+        });
+      })();
+    </script>
+    <!--moni-splash-palette-->
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+      }
+
+      /* 开屏界面：标记、名称与提示文字在首帧完整可见，装饰只做位移与透明度动画 */
+      #moni-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        display: grid;
+        place-items: center;
+        background: var(--splash-bg);
+        color: var(--splash-text);
+        font-family: Nunito, "Noto Sans SC", -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        transition: opacity 120ms linear;
+      }
+
+      #moni-splash.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .moni-splash-card {
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+        padding: 28px 40px 22px;
+        text-align: center;
+      }
+
+      .moni-splash-mark {
+        display: grid;
+        place-items: center;
+        width: 76px;
+        height: 76px;
+        border: 2px solid var(--splash-bg);
+        border-radius: 22px;
+        background: var(--splash-accent-soft);
+        overflow: hidden;
+      }
+
+      .moni-splash-mark img {
+        display: block;
+        width: 72px;
+        height: 72px;
+      }
+
+      .moni-splash-name {
+        font-size: 24px;
+        font-weight: 900;
+        line-height: 1.2;
+        letter-spacing: -0.04em;
+      }
+
+      .moni-splash-name span {
+        color: var(--splash-accent);
+      }
+
+      .moni-splash-status {
+        max-width: 520px;
+        color: var(--splash-text-secondary);
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .moni-splash-decoration {
+        display: flex;
+        gap: 8px;
+        height: 10px;
+        margin-top: 2px;
+      }
+
+      .moni-splash-decoration span {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: var(--splash-accent);
+        animation: moni-splash-float 1100ms ease-in-out infinite;
+      }
+
+      /* 失败时脚本给装饰加上 hidden，这里覆盖上面的 display，动画随之停止 */
+      .moni-splash-decoration[hidden] {
+        display: none;
+      }
+
+      .moni-splash-decoration span:nth-child(2) {
+        animation-delay: 140ms;
+      }
+
+      .moni-splash-decoration span:nth-child(3) {
+        animation-delay: 280ms;
+      }
+
+      @keyframes moni-splash-float {
+        0%,
+        100% {
+          transform: translateY(0);
+          opacity: 0.5;
+        }
+        50% {
+          transform: translateY(-6px);
+          opacity: 1;
+        }
+      }
+
+      .moni-splash-error {
+        display: grid;
+        gap: 12px;
+        width: min(520px, calc(100% - 48px));
+        padding: 22px 24px;
+        border: 1px solid var(--splash-border);
+        border-radius: 20px;
+        background: var(--splash-surface);
+        text-align: left;
+      }
+
+      .moni-splash-error[hidden] {
+        display: none;
+      }
+
+      .moni-splash-error strong {
+        font-size: 17px;
+      }
+
+      .moni-splash-error p {
+        margin: 0;
+        color: var(--splash-text-secondary);
+        font-size: 14px;
+        line-height: 1.65;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+      }
+
+      .moni-splash-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+
+      .moni-splash-button {
+        padding: 8px 16px;
+        border: 1px solid var(--splash-border);
+        border-radius: 999px;
+        background: var(--splash-bg);
+        color: var(--splash-text);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      .moni-splash-button:first-child {
+        background: var(--splash-accent);
+        border-color: var(--splash-accent);
+        color: var(--splash-on-accent);
+      }
+
+      .moni-splash-button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      .moni-splash-button:focus-visible {
+        outline: 2px solid var(--splash-accent);
+        outline-offset: 2px;
+      }
+
+      #moni-app:not([hidden]) {
+        height: 100%;
+      }
+
+      /* 界面运行遇到问题时的应用内提示，只依赖开屏界面的配色变量 */
+      .moni-fatal {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483646;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 10px;
+        padding: 32px;
+        background: var(--splash-bg);
+        color: var(--splash-text);
+        font-family: Nunito, "Noto Sans SC", -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+        text-align: center;
+      }
+
+      .moni-fatal strong {
+        font-size: 18px;
+      }
+
+      .moni-fatal p {
+        max-width: 560px;
+        margin: 0;
+        color: var(--splash-text-secondary);
+        font-size: 14px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .moni-fatal button {
+        margin-top: 8px;
+        padding: 8px 16px;
+        border: 1px solid var(--splash-accent);
+        border-radius: 999px;
+        background: var(--splash-accent);
+        color: var(--splash-on-accent);
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #moni-splash {
+          transition-duration: 0ms;
+        }
+
+        .moni-splash-decoration span {
+          animation: none;
+        }
+      }
+
+      [data-motion='reduced'] #moni-splash {
+        transition-duration: 0ms;
+      }
+
+      [data-motion='reduced'] .moni-splash-decoration span {
+        animation: none;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="moni-splash" role="status" aria-live="polite">
+        <div class="moni-splash-card">
+          <div class="moni-splash-mark"><img src="__MONI_SPLASH_LOGO__" width="72" height="72" alt="" /></div>
+          <div class="moni-splash-name">moni<span>notes</span></div>
+          <div class="moni-splash-status" id="moni-splash-status">正在准备笔记空间</div>
+          <div class="moni-splash-decoration" id="moni-splash-decoration" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+        <div class="moni-splash-error" id="moni-splash-error" role="alert" hidden>
+          <strong id="moni-splash-error-stage"></strong>
+          <p id="moni-splash-error-message"></p>
+          <div class="moni-splash-actions" id="moni-splash-actions"></div>
+        </div>
+      </div>
+      <div id="moni-app" hidden></div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

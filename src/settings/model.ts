@@ -2,7 +2,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type MotionPreference = 'system' | 'full' | 'reduced';
 export type EditorMode = 'live' | 'source';
 export type NewNoteLocation = 'root' | 'current';
-export type SyncMode = 'localOnly' | 'personalServer' | 'teamServer';
+export type SettingsSection = 'editor' | 'files' | 'appearance' | 'shortcuts' | 'data' | 'sync';
 
 export interface EditorSettings {
   mode: EditorMode;
@@ -37,14 +37,6 @@ export interface AppearanceSettings {
   lowPowerMode: boolean;
 }
 
-export interface SyncSettings {
-  mode: SyncMode;
-  serverUrl: string;
-  deviceName: string;
-  requireTls: boolean;
-  teamId: string;
-}
-
 export interface ShortcutSettings {
   bindings: Record<string, string[]>;
   updatedAt: string | null;
@@ -55,7 +47,6 @@ export interface AppSettings {
   editor: EditorSettings;
   files: FileSettings;
   appearance: AppearanceSettings;
-  sync: Record<string, SyncSettings>;
   shortcuts: ShortcutSettings;
 }
 
@@ -91,44 +82,23 @@ export const defaultSettings: AppSettings = {
     motion: 'system',
     lowPowerMode: false,
   },
-  sync: {},
   shortcuts: { bindings: {}, updatedAt: null },
 };
 
-export const SETTINGS_KEY = 'moni-notes.settings.v1';
-
-export function normalizeSettings(value: Partial<AppSettings> & { version?: number }): AppSettings {
-  if (!value || typeof value !== 'object') throw new Error('设置格式无效。');
+/** 首次启动时设置文件尚不存在，Rust 返回空对象；缺少的部分使用默认值。 */
+export function normalizeSettings(value: unknown): AppSettings {
+  if (value === null || value === undefined) return structuredClone(defaultSettings);
+  if (typeof value !== 'object' || Array.isArray(value)) throw new Error('设置格式无效。');
+  const source = value as Partial<AppSettings>;
+  if (source.version !== undefined && source.version !== 2) throw new Error('设置版本不受当前客户端支持。');
   return {
     version: 2,
-    editor: { ...defaultSettings.editor, ...value.editor },
-    files: { ...defaultSettings.files, ...value.files },
-    appearance: { ...defaultSettings.appearance, ...value.appearance },
-    sync: value.sync ?? {},
+    editor: { ...defaultSettings.editor, ...source.editor },
+    files: { ...defaultSettings.files, ...source.files },
+    appearance: { ...defaultSettings.appearance, ...source.appearance },
     shortcuts: {
-      bindings: { ...value.shortcuts?.bindings },
-      updatedAt: value.shortcuts?.updatedAt ?? null,
+      bindings: { ...source.shortcuts?.bindings },
+      updatedAt: source.shortcuts?.updatedAt ?? null,
     },
   };
-}
-
-export function loadSettings(): AppSettings {
-  const stored = localStorage.getItem(SETTINGS_KEY);
-  if (!stored) return structuredClone(defaultSettings);
-  return normalizeSettings(JSON.parse(stored) as Partial<AppSettings>);
-}
-
-export function saveSettings(settings: AppSettings) {
-  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-}
-
-export function getSyncSettings(settings: AppSettings, vaultId: string, team: boolean): SyncSettings {
-  const defaults: SyncSettings = {
-    mode: team ? 'teamServer' : 'localOnly',
-    serverUrl: '',
-    deviceName: '我的设备',
-    requireTls: true,
-    teamId: '',
-  };
-  return { ...defaults, ...settings.sync[vaultId] };
 }

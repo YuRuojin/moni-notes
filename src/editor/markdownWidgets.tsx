@@ -1,12 +1,36 @@
+import { StateEffect } from '@codemirror/state';
 import { EditorView, WidgetType } from '@codemirror/view';
-import { Check, ChevronDown, ChevronRight, Image as ImageIcon } from 'lucide-react';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import katex from 'katex';
-import 'katex/contrib/mhchem';
+// 部件直接创建 SVG 元素，不经过 React 的服务端渲染器
+import { Check, ChevronDown, ChevronRight, createElement as createIcon, Image } from 'lucide';
 import DOMPurify from 'dompurify';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
+
+function iconSvg(node: typeof Check, size: number, className: string, strokeWidth = 2) {
+  return createIcon(node, { width: size, height: size, class: className, 'stroke-width': strokeWidth, 'aria-hidden': 'true' });
+}
+
+type Katex = typeof import('katex').default;
+
+let katexModule: Katex | null = null;
+let katexLoading: Promise<Katex> | null = null;
+
+/** KaTeX 在文档第一次出现公式时才加载；加载完成后通知编辑器重新生成公式部件。 */
+export const mathReady = StateEffect.define<null>();
+
+function loadKatex(): Promise<Katex> {
+  if (katexModule) return Promise.resolve(katexModule);
+  katexLoading ??= import('./katexLoader')
+    .then((module) => {
+      katexModule = module.default;
+      return katexModule;
+    })
+    .catch((error: unknown) => {
+      katexLoading = null;
+      throw error;
+    });
+  return katexLoading;
+}
 
 export interface EditorContext {
   vaultId: string;
@@ -101,7 +125,7 @@ export class TaskWidget extends WidgetType {
     checkbox.setAttribute('aria-label', this.checked ? '标记为未完成' : '标记为已完成');
     checkbox.tabIndex = 0;
     checkbox.contentEditable = 'false';
-    if (this.checked) checkbox.innerHTML = renderToStaticMarkup(createElement(Check, { size: 13, strokeWidth: 3 }));
+    if (this.checked) checkbox.append(iconSvg(Check, 13, 'lucide lucide-check', 3));
     const toggle = () => {
       view.dispatch({ changes: { from: this.from, to: this.to, insert: this.checked ? '[ ]' : '[x]' } });
     };
@@ -174,8 +198,7 @@ export class ImageWidget extends WidgetType {
     } else {
       const placeholder = document.createElement('span');
       placeholder.className = 'cm-md-image-placeholder';
-      placeholder.innerHTML = renderToStaticMarkup(createElement(ImageIcon, { size: 18 }));
-      placeholder.append(document.createTextNode(this.alt || this.source));
+      placeholder.append(iconSvg(Image, 18, 'lucide lucide-image'), document.createTextNode(this.alt || this.source));
       figure.append(placeholder);
     }
     return figure;
@@ -224,12 +247,26 @@ export class MathWidget extends WidgetType {
     const container = document.createElement(this.displayMode ? 'div' : 'span');
     container.className = `cm-md-math${this.displayMode ? ' is-display' : ''}`;
     container.contentEditable = 'false';
-    container.innerHTML = katex.renderToString(this.source, {
-      displayMode: this.displayMode,
-      throwOnError: true,
-      strict: false,
-      output: 'html',
-    });
+    if (katexModule) {
+      container.innerHTML = katexModule.renderToString(this.source, {
+        displayMode: this.displayMode,
+        throwOnError: true,
+        strict: false,
+        output: 'html',
+      });
+    } else {
+      // 排版模块加载完成前先显示公式源码
+      container.classList.add('is-pending');
+      container.textContent = this.source;
+      void loadKatex()
+        .then(() => {
+          if (view.dom.isConnected) view.dispatch({ effects: mathReady.of(null) });
+        })
+        .catch((error: unknown) => {
+          container.classList.replace('is-pending', 'is-error');
+          container.textContent = `公式排版模块加载失败：${error instanceof Error ? error.message : String(error)}`;
+        });
+    }
     container.addEventListener('click', () => {
       view.dispatch({ selection: { anchor: this.from } });
       view.focus();
@@ -438,7 +475,7 @@ export class CalloutWidget extends WidgetType {
       toggle.className = 'cm-md-callout-toggle';
       toggle.title = this.collapsed ? '展开提示块' : '折叠提示块';
       toggle.setAttribute('aria-expanded', String(!this.collapsed));
-      toggle.innerHTML = renderToStaticMarkup(createElement(this.collapsed ? ChevronRight : ChevronDown, { size: 17 }));
+      toggle.append(iconSvg(this.collapsed ? ChevronRight : ChevronDown, 17, this.collapsed ? 'lucide lucide-chevron-right' : 'lucide lucide-chevron-down'));
       toggle.addEventListener('pointerdown', (event) => {
         event.preventDefault();
         event.stopPropagation();

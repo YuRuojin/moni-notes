@@ -69,6 +69,7 @@ function activeContext(): { context: CommandContext; scopes: CommandScope[]; blo
   };
   if (scope === 'editor') return { context, scopes: ['editor', 'global'], blocked: false };
   if (scope === 'tree') return { context, scopes: ['tree', 'global'], blocked: false };
+  if (scope === 'launcher') return { context, scopes: ['launcher', 'global'], blocked: false };
   if (scope === 'input') return { context, scopes: ['input'], blocked: false };
   return { context, scopes: ['global'], blocked: false };
 }

@@ -1,11 +1,12 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
 import type { DocumentSnapshot, NoteNode, SaveStatus } from '../types';
-import { isNativeClient, vaultApi } from './vaultApi';
+import { vaultApi } from './vaultApi';
 
 export interface DocumentSession {
   note: NoteNode;
   noteId: string;
+  vaultId: string;
   doc: Y.Doc;
   text: Y.Text;
   persistence: IndexeddbPersistence;
@@ -27,59 +28,63 @@ interface SessionSnapshot {
 
 type Listener = (snapshot: SessionSnapshot) => void;
 
+/**
+ * 正在释放的仓库。`released` 为 false 时新的读取等待释放的结果：释放被中止就继续执行；
+ * `released` 为 true 表示仓库已经释放，属于它的文档操作一律视为取消。
+ */
+interface VaultHold {
+  released: boolean;
+  waiters: Array<() => void>;
+}
+
 const sessions = new Map<string, Promise<DocumentSession>>();
 const listeners = new Map<string, Set<Listener>>();
 const updateListeners = new Map<string, Set<(revision: number) => void>>();
 const saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const saving = new Set<string>();
 const savingOperations = new Set<string>();
+const heldVaults = new Map<string, VaultHold>();
 const EXTERNAL_ORIGIN = Symbol('moni-native-external');
+
+/** 一个永远不会完成的 Promise，表示这项文档操作因为仓库被释放而取消。 */
+function cancelled(): Promise<never> {
+  return new Promise<never>(() => undefined);
+}
 
 export function openDocument(note: NoteNode): Promise<DocumentSession> {
   const existing = sessions.get(note.id);
   if (existing) return existing;
-  const opening = isNativeClient ? createNativeSession(note) : createBrowserSession(note);
-  sessions.set(note.id, opening);
-  return opening;
-}
-
-function baseSession(note: NoteNode, doc: Y.Doc, text: Y.Text, persistence: IndexeddbPersistence): DocumentSession {
-  return {
-    note,
-    noteId: note.id,
-    doc,
-    text,
-    persistence,
-    undoManager: new Y.UndoManager(text),
-    revision: 0,
-    baseRevision: note.revision,
-    pending: false,
-    status: 'saved',
-    updatedAt: note.updatedAt,
-    lastError: null,
-  };
-}
-
-async function createBrowserSession(note: NoteNode): Promise<DocumentSession> {
-  const doc = new Y.Doc({ gc: true });
-  const persistence = new IndexeddbPersistence(`moni-notes.document.${note.id}`, doc);
-  await persistence.whenSynced;
-  const text = doc.getText('content');
-  const seedVersion = await persistence.get('seedVersion');
-  if (note.initialContent !== undefined && seedVersion !== 1) {
-    if (text.length === 0) text.insert(0, note.initialContent);
-    await persistence.set('seedVersion', 1);
+  const hold = heldVaults.get(note.vaultId);
+  if (hold) {
+    if (hold.released) return cancelled();
+    return new Promise<DocumentSession>((resolve) => {
+      hold.waiters.push(() => resolve(openDocument(note)));
+    });
   }
-  const revision = Number(await persistence.get('revision') ?? 0);
-  const updatedAtValue = await persistence.get('updatedAt');
-  const session = baseSession(note, doc, text, persistence);
-  session.revision = revision;
-  session.updatedAt = typeof updatedAtValue === 'string' ? updatedAtValue : null;
-  observeSession(session);
-  return session;
+  const tracked: Promise<DocumentSession> = createSession(note).catch((error: unknown) => {
+    // 读取失败时不保留失败的 Promise，下一次打开重新读取
+    if (sessions.get(note.id) === tracked) sessions.delete(note.id);
+    // 读取期间仓库开始释放：这个仓库的界面已经交还给切换流程，读取按取消处理
+    if (heldVaults.has(note.vaultId)) return cancelled();
+    throw error;
+  });
+  sessions.set(note.id, tracked);
+  return tracked;
 }
 
-async function createNativeSession(note: NoteNode): Promise<DocumentSession> {
+/** 开始释放一个仓库：从这一刻起不再为它创建新的文档会话。 */
+export function holdVaultDocuments(vaultId: string) {
+  if (!heldVaults.has(vaultId)) heldVaults.set(vaultId, { released: false, waiters: [] });
+}
+
+/** 释放被中止，或者仓库重新在当前窗口显示：恢复它的文档会话，等待中的读取继续执行。 */
+export function resumeVaultDocuments(vaultId: string) {
+  const hold = heldVaults.get(vaultId);
+  heldVaults.delete(vaultId);
+  for (const resume of hold?.waiters ?? []) resume();
+}
+
+async function createSession(note: NoteNode): Promise<DocumentSession> {
   const snapshot = await vaultApi.readDocument(note.vaultId, note.id);
   const doc = new Y.Doc({ gc: true });
   const persistence = new IndexeddbPersistence(`moni-notes.document.${note.id}`, doc);
@@ -87,13 +92,23 @@ async function createNativeSession(note: NoteNode): Promise<DocumentSession> {
   const text = doc.getText('content');
   const pending = await persistence.get('pending') === '1';
   const storedBase = Number(await persistence.get('baseRevision') ?? snapshot.revision);
-  const session = baseSession(snapshot.note, doc, text, persistence);
-  session.baseRevision = pending ? storedBase : snapshot.revision;
-  session.pending = pending;
-  session.revision = Number(await persistence.get('revision') ?? 0);
+  const session: DocumentSession = {
+    note: snapshot.note as NoteNode,
+    noteId: note.id,
+    vaultId: note.vaultId,
+    doc,
+    text,
+    persistence,
+    undoManager: new Y.UndoManager(text),
+    revision: Number(await persistence.get('revision') ?? 0),
+    baseRevision: pending ? storedBase : snapshot.revision,
+    pending,
+    status: 'saved',
+    updatedAt: snapshot.updatedAt,
+    lastError: null,
+  };
   if (!pending) {
     replaceText(session, snapshot.content);
-    session.updatedAt = snapshot.updatedAt;
     await persistence.set('baseRevision', snapshot.revision);
   } else if (text.length === 0 && snapshot.content.length > 0) {
     replaceText(session, snapshot.content);
@@ -120,11 +135,9 @@ function observeSession(session: DocumentSession) {
     session.lastError = null;
     updateListeners.get(session.noteId)?.forEach((listener) => listener(session.revision));
     setStatus(session, 'saving');
-    if (isNativeClient) {
-      void session.persistence.set('pending', '1');
-      void session.persistence.set('revision', session.revision);
-      void session.persistence.set('baseRevision', session.baseRevision);
-    }
+    void session.persistence.set('pending', '1');
+    void session.persistence.set('revision', session.revision);
+    void session.persistence.set('baseRevision', session.baseRevision);
     scheduleSave(session);
   });
 }
@@ -143,35 +156,26 @@ async function persistSession(session: DocumentSession) {
   const persistedRevision = session.revision;
   const content = session.text.toString();
   try {
-    if (isNativeClient) {
-      const operationId = crypto.randomUUID();
-      savingOperations.add(operationId);
-      let snapshot: DocumentSnapshot;
-      try {
-        snapshot = await vaultApi.saveDocument(session.note.vaultId, session.noteId, content, session.baseRevision, operationId);
-      } finally {
-        savingOperations.delete(operationId);
-      }
-      session.note = snapshot.note;
-      session.baseRevision = snapshot.revision;
-      session.updatedAt = snapshot.updatedAt;
-      await session.persistence.set('baseRevision', snapshot.revision);
-      await session.persistence.set('revision', persistedRevision);
-      await session.persistence.set('updatedAt', snapshot.updatedAt);
-      if (session.revision === persistedRevision) {
-        session.pending = false;
-        await session.persistence.set('pending', '0');
-        setStatus(session, 'saved');
-      } else {
-        scheduleSave(session);
-      }
+    const operationId = crypto.randomUUID();
+    savingOperations.add(operationId);
+    let snapshot: DocumentSnapshot;
+    try {
+      snapshot = await vaultApi.saveDocument(session.vaultId, session.noteId, content, session.baseRevision, operationId);
+    } finally {
+      savingOperations.delete(operationId);
+    }
+    session.note = snapshot.note;
+    session.baseRevision = snapshot.revision;
+    session.updatedAt = snapshot.updatedAt;
+    await session.persistence.set('baseRevision', snapshot.revision);
+    await session.persistence.set('revision', persistedRevision);
+    await session.persistence.set('updatedAt', snapshot.updatedAt);
+    if (session.revision === persistedRevision) {
+      session.pending = false;
+      await session.persistence.set('pending', '0');
+      setStatus(session, 'saved');
     } else {
-      await session.persistence.set('revision', persistedRevision);
-      await session.persistence.set('updatedAt', session.updatedAt ?? new Date().toISOString());
-      if (session.revision === persistedRevision) {
-        session.pending = false;
-        setStatus(session, 'saved');
-      }
+      scheduleSave(session);
     }
   } catch (error) {
     session.pending = true;
@@ -201,14 +205,34 @@ export async function flushDocument(noteId: string) {
     });
   }
   if (session.pending) await persistSession(session);
-  if (session.status === 'error') throw new Error(session.lastError ?? '文档保存失败。');
+  if (session.status === 'error') throw new Error(`「${session.note.name}」保存失败：${session.lastError ?? '文档保存失败。'}`);
 }
 
 export async function flushVaultDocuments(vaultId: string) {
   const open = await Promise.all([...sessions.values()]);
-  for (const session of open.filter((session) => session.note.vaultId === vaultId)) {
+  for (const session of open.filter((item) => item.vaultId === vaultId)) {
     await flushDocument(session.noteId);
   }
+}
+
+/** 释放一个仓库的全部文档会话。调用方先调用 `holdVaultDocuments` 并完成保存；仍有未保存内容时拒绝释放。 */
+export async function releaseVaultDocuments(vaultId: string) {
+  const open = await Promise.all([...sessions.values()]);
+  for (const session of open.filter((item) => item.vaultId === vaultId)) {
+    if (session.pending || session.status === 'error') throw new Error(`「${session.note.name}」仍有未保存的修改。`);
+    const timer = saveTimers.get(session.noteId);
+    if (timer) clearTimeout(timer);
+    saveTimers.delete(session.noteId);
+    listeners.delete(session.noteId);
+    updateListeners.delete(session.noteId);
+    sessions.delete(session.noteId);
+    session.undoManager.destroy();
+    await session.persistence.destroy();
+    session.doc.destroy();
+  }
+  const hold = heldVaults.get(vaultId);
+  if (!hold) throw new Error('释放仓库之前必须先停止它的文档会话。');
+  hold.released = true;
 }
 
 export async function refreshDocumentFromNative(note: NoteNode, operationId?: string) {
@@ -227,7 +251,7 @@ export async function refreshDocumentFromNative(note: NoteNode, operationId?: st
   }
   const snapshot = await vaultApi.readDocument(note.vaultId, note.id);
   replaceText(session, snapshot.content);
-  session.note = snapshot.note;
+  session.note = snapshot.note as NoteNode;
   session.baseRevision = snapshot.revision;
   session.updatedAt = snapshot.updatedAt;
   session.lastError = null;
@@ -269,15 +293,4 @@ export function subscribeToDocumentUpdates(noteId: string, listener: (revision: 
 export async function readDocument(note: NoteNode) {
   const session = await openDocument(note);
   return session.text.toString();
-}
-
-export async function readLegacyDocument(note: NoteNode) {
-  const doc = new Y.Doc({ gc: true });
-  const persistence = new IndexeddbPersistence(`moni-notes.document.${note.id}`, doc);
-  await persistence.whenSynced;
-  const content = doc.getText('content').toString();
-  const result = content || note.initialContent || '';
-  await persistence.destroy();
-  doc.destroy();
-  return result;
 }

@@ -1,6 +1,6 @@
 import type { AppSettings } from '../settings/model';
 
-export type CommandScope = 'global' | 'editor' | 'tree' | 'input' | 'menu' | 'dialog';
+export type CommandScope = 'global' | 'launcher' | 'editor' | 'tree' | 'input' | 'menu' | 'dialog';
 
 export interface CommandContext {
   scope: CommandScope;
@@ -28,21 +28,27 @@ export interface CommandRuntime {
 }
 
 export type CommandId =
+  | 'workspace.switchVault'
   | 'workspace.openVault'
+  | 'workspace.openNewWindow'
+  | 'vault.switcher'
   | 'vault.create'
   | 'vault.close'
-  | 'vault.reopen'
+  | 'vault.open'
   | 'vault.rescan'
   | 'vault.reveal'
   | 'vault.relocate'
-  | 'vault.removeMount'
+  | 'vault.copy'
+  | 'vault.removeRecent'
   | 'vault.settings'
+  | 'legacy.migrate'
   | 'note.create'
   | 'folder.create'
   | 'note.save'
   | 'search.focus'
   | 'settings.open'
   | 'sidebar.files.toggle'
+  | 'tab.close'
   | 'editor.undo'
   | 'editor.redo'
   | 'editor.cut'
@@ -90,21 +96,27 @@ export interface CommandDefinition {
 const definition = (id: CommandId, label: string, scopes: CommandScope[], defaults: string[] = [], description = label, editable = true): CommandDefinition => ({ id, label, description, scopes, defaults, editable });
 
 export const commandDefinitions: CommandDefinition[] = [
-  definition('workspace.openVault', '打开本地文件夹', ['global', 'tree'], ['Ctrl+O']),
-  definition('vault.create', '新建仓库', ['global', 'tree']),
-  definition('vault.close', '关闭仓库', ['tree']),
-  definition('vault.reopen', '重新打开仓库', ['tree']),
+  definition('workspace.switchVault', '打开最近仓库', ['global'], ['Ctrl+R'], '打开快速切换面板，从最近列表中选择仓库'),
+  definition('workspace.openVault', '打开本地仓库', ['global'], ['Ctrl+O'], '选择本地文件夹并打开为仓库'),
+  definition('workspace.openNewWindow', '在新窗口中打开', ['launcher']),
+  definition('vault.switcher', '切换仓库', ['global']),
+  definition('vault.create', '新建仓库', ['global', 'launcher']),
+  definition('vault.close', '返回启动器', ['global'], [], '关闭当前仓库并回到仓库启动器'),
+  definition('vault.open', '打开仓库', ['launcher']),
   definition('vault.rescan', '重新扫描', ['tree']),
-  definition('vault.reveal', '在系统文件管理器中显示', ['tree']),
-  definition('vault.relocate', '重新定位', ['tree']),
-  definition('vault.removeMount', '移除挂载记录', ['tree']),
-  definition('vault.settings', '仓库设置', ['tree']),
+  definition('vault.reveal', '在系统文件管理器中显示', ['tree', 'launcher']),
+  definition('vault.relocate', '重新定位', ['launcher']),
+  definition('vault.copy', '复制仓库', ['launcher']),
+  definition('vault.removeRecent', '从最近列表移除', ['launcher']),
+  definition('vault.settings', '仓库设置', ['tree', 'launcher']),
+  definition('legacy.migrate', '迁移原型数据', ['global', 'launcher']),
   definition('note.create', '新建笔记', ['global', 'tree'], ['Ctrl+N']),
   definition('folder.create', '新建目录', ['global', 'tree'], ['Ctrl+Shift+N']),
   definition('note.save', '立即保存', ['global', 'editor'], ['Ctrl+S']),
   definition('search.focus', '搜索全部笔记', ['global'], ['Ctrl+Shift+F']),
   definition('settings.open', '打开设置', ['global'], ['Ctrl+,']),
   definition('sidebar.files.toggle', '显示或隐藏文件面板', ['global'], ['Ctrl+Shift+E']),
+  definition('tab.close', '关闭标签页', ['global'], ['Ctrl+W'], '关闭当前标签页，正文保存后保留在磁盘上'),
   definition('editor.undo', '撤销', ['editor'], ['Ctrl+Z']),
   definition('editor.redo', '重做', ['editor'], ['Ctrl+Y', 'Ctrl+Shift+Z']),
   definition('editor.cut', '剪切', ['editor'], ['Ctrl+X'], '剪切当前选区', false),
@@ -122,8 +134,8 @@ export const commandDefinitions: CommandDefinition[] = [
   definition('node.reveal', '在系统文件管理器中显示', ['tree']),
   definition('node.copyPath', '复制路径', ['tree']),
   definition('tree.open', '打开或折叠当前节点', ['tree'], ['Enter']),
-  definition('tree.expandAll', '展开全部仓库与目录', ['tree']),
-  definition('tree.collapseAll', '折叠全部仓库与目录', ['tree']),
+  definition('tree.expandAll', '展开全部目录', ['tree']),
+  definition('tree.collapseAll', '折叠全部目录', ['tree']),
   definition('contextMenu.open', '打开上下文菜单', ['global', 'editor', 'tree', 'input'], ['Shift+F10', 'ContextMenu']),
   definition('outline.jump', '跳转到标题', ['global']),
   definition('outline.copyText', '复制标题文本', ['global']),

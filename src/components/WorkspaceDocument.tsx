@@ -1,27 +1,31 @@
 import { useRef, type RefObject } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { EditorPane } from './EditorPane';
 import { RightPanel } from './RightPanel';
+import { useApp } from '../app/AppContext';
 import type { MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import type { AppSettings } from '../settings/model';
-import type { NoteNode, Vault } from '../types';
+import type { InfoTab, NoteNode, Vault } from '../types';
 
 interface WorkspaceDocumentProps {
   note: NoteNode;
   vault: Vault;
   path: string[];
   settings: AppSettings;
+  infoTab: InfoTab;
+  onInfoTabChange: (tab: InfoTab) => void;
   onWikiLink: (target: string) => void;
   onOpenNote: (noteId: string) => void;
   onToggleRightPanel: () => void;
+  onReady: () => void;
   editorRef?: RefObject<MarkdownEditorHandle | null>;
   onPasteFiles: (files: File[]) => Promise<void>;
 }
 
-export function WorkspaceDocument({ note, vault, path, settings, onWikiLink, onOpenNote, onToggleRightPanel, editorRef: providedEditorRef, onPasteFiles }: WorkspaceDocumentProps) {
+export function WorkspaceDocument({ note, vault, path, settings, infoTab, onInfoTabChange, onWikiLink, onOpenNote, onToggleRightPanel, onReady, editorRef: providedEditorRef, onPasteFiles }: WorkspaceDocumentProps) {
   const internalEditorRef = useRef<MarkdownEditorHandle>(null);
   const editorRef = providedEditorRef ?? internalEditorRef;
-  const reduceMotion = useReducedMotion();
+  const { motionDisabled } = useApp();
   return (
     <div className="document-workspace">
       <section className="workspace-content">
@@ -33,6 +37,7 @@ export function WorkspaceDocument({ note, vault, path, settings, onWikiLink, onO
           editorRef={editorRef}
           onWikiLink={onWikiLink}
           onPasteFiles={onPasteFiles}
+          onReady={onReady}
         />
       </section>
       <AnimatePresence initial={false}>
@@ -43,12 +48,14 @@ export function WorkspaceDocument({ note, vault, path, settings, onWikiLink, onO
             initial={{ width: 0, marginLeft: 0, opacity: 0 }}
             animate={{ width: 292, marginLeft: 14, opacity: 1 }}
             exit={{ width: 0, marginLeft: 0, opacity: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.25 }}
+            transition={{ duration: motionDisabled ? 0 : 0.25 }}
           >
             <RightPanel
               note={note}
               vault={vault}
               lowPowerMode={settings.appearance.lowPowerMode}
+              tab={infoTab}
+              onTabChange={onInfoTabChange}
               onReveal={(position) => editorRef.current?.reveal(position)}
               onWikiLink={onWikiLink}
               onOpenNote={onOpenNote}

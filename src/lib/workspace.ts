@@ -1,151 +1,40 @@
-import { initialWorkspace } from '../data/seed';
-import type {
-  FolderNode,
-  NodeLocation,
-  NoteNode,
-  TreeNode,
-  Vault,
-  VaultChangeEvent,
-  VaultType,
-  WorkspaceData,
-} from '../types';
+import type { FolderNode, NodeLocation, NoteNode, TreeNode, Vault, VaultChangeEvent, VaultUiSession } from '../types';
 
-export const WORKSPACE_KEY = 'moni-notes.workspace.v1';
-export const PREFERENCES_KEY = 'moni-notes.preferences.v1';
-
-export interface WorkspacePreferences {
-  expandedIds: string[];
-  selectedId: string | null;
-  selectedVaultId: string | null;
-  openDocumentId: string | null;
-  sidebarVisible: boolean;
-  sortMode: 'manual' | 'name-asc' | 'name-desc' | 'modified' | 'created';
-  autoReveal: boolean;
-}
-
-function fillNodeMetadata(node: TreeNode, vaultId: string, parentPath = ''): TreeNode {
-  const fileName = node.path?.split('/').pop() || (node.kind === 'note' ? `${node.name}.md` : node.name);
-  const path = parentPath ? `${parentPath}/${fileName}` : fileName;
-  const base = { ...node, vaultId, path, revision: node.revision ?? 0 };
-  if (base.kind === 'folder') {
-    return { ...base, children: base.children.map((child) => fillNodeMetadata(child, vaultId, path)) };
-  }
-  return base;
-}
-
-export function normalizeWorkspace(workspace: WorkspaceData): WorkspaceData {
+export function emptyUiSession(): VaultUiSession {
   return {
-    ...workspace,
-    version: 2,
-    vaults: workspace.vaults.map((vault) => ({
-      ...vault,
-      rootPath: vault.rootPath ?? '',
-      mounted: vault.mounted ?? true,
-      availability: vault.availability ?? 'available',
-      treeRevision: vault.treeRevision ?? 0,
-      scanErrors: vault.scanErrors ?? [],
-      nodes: vault.nodes.map((node) => fillNodeMetadata(node, vault.id)),
-    })),
-    trash: (workspace.trash ?? []).map((entry) => ({ ...entry, storagePath: entry.storagePath ?? '' })),
-  };
-}
-
-export function loadWorkspace(): WorkspaceData {
-  const stored = localStorage.getItem(WORKSPACE_KEY);
-  if (!stored) return normalizeWorkspace(structuredClone(initialWorkspace));
-  const workspace = JSON.parse(stored) as WorkspaceData;
-  if (![1, 2].includes(workspace.version) || !Array.isArray(workspace.vaults) || !Array.isArray(workspace.trash)) {
-    throw new Error('工作区数据格式无效，请检查本地存储。');
-  }
-  return normalizeWorkspace(workspace);
-}
-
-export function saveWorkspace(workspace: WorkspaceData) {
-  localStorage.setItem(WORKSPACE_KEY, JSON.stringify(workspace));
-}
-
-export function defaultPreferences(workspace: WorkspaceData): WorkspacePreferences {
-  const expandedIds: string[] = [];
-  for (const vault of workspace.vaults) {
-    expandedIds.push(`vault:${vault.id}`);
-    collectFolderIds(vault.nodes, expandedIds);
-  }
-  const first = workspace.vaults.flatMap((vault) => listNotes(vault.nodes))[0] ?? null;
-  return {
-    expandedIds,
-    selectedId: first?.id ?? null,
-    selectedVaultId: first?.vaultId ?? null,
-    openDocumentId: first?.id ?? null,
+    expandedIds: [],
+    selectedId: null,
+    openTabs: [],
+    openDocumentId: null,
+    scrollTop: 0,
     sidebarVisible: true,
+    infoTab: 'outline',
+    view: 'tree',
+    searchQuery: '',
     sortMode: 'manual',
     autoReveal: true,
   };
 }
 
-export function normalizePreferences(preferences: WorkspacePreferences, workspace: WorkspaceData): WorkspacePreferences {
-  const selectedId = preferences.selectedId?.startsWith('group:') ? null : preferences.selectedId;
-  return {
-    ...preferences,
-    expandedIds: preferences.expandedIds.filter((id) => !id.startsWith('group:')),
-    selectedId,
-    selectedVaultId: preferences.selectedVaultId ?? findLocation(workspace, selectedId)?.vault.id ?? null,
-  };
-}
-
-export function loadPreferences(workspace: WorkspaceData): WorkspacePreferences {
-  const defaults = defaultPreferences(workspace);
-  const stored = localStorage.getItem(PREFERENCES_KEY);
-  if (!stored) return defaults;
-  const preferences = JSON.parse(stored) as Partial<WorkspacePreferences>;
-  const sortModes = ['manual', 'name-asc', 'name-desc', 'modified', 'created'];
-  const selectedId = typeof preferences.selectedId === 'string' || preferences.selectedId === null ? preferences.selectedId : defaults.selectedId;
-  const selectedVaultId = preferences.selectedVaultId ?? findLocation(workspace, selectedId)?.vault.id ?? defaults.selectedVaultId;
-  return normalizePreferences({
-    expandedIds: Array.isArray(preferences.expandedIds) ? preferences.expandedIds : defaults.expandedIds,
-    selectedId,
-    selectedVaultId,
-    openDocumentId: typeof preferences.openDocumentId === 'string' || preferences.openDocumentId === null ? preferences.openDocumentId : selectedId,
-    sidebarVisible: preferences.sidebarVisible ?? true,
-    sortMode: sortModes.includes(preferences.sortMode ?? '') ? preferences.sortMode as WorkspacePreferences['sortMode'] : 'manual',
-    autoReveal: preferences.autoReveal ?? true,
-  }, workspace);
-}
-
-export function savePreferences(preferences: WorkspacePreferences) {
-  localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
-}
-
-function collectFolderIds(nodes: TreeNode[], ids: string[]) {
-  for (const node of nodes) {
-    if (node.kind === 'folder') {
-      ids.push(node.id);
-      collectFolderIds(node.children, ids);
-    }
-  }
-}
-
-export function getNodeLocation(vault: Vault, nodeId: string): NodeLocation | null {
-  function visit(nodes: TreeNode[], parent: FolderNode | null, path: string[]): NodeLocation | null {
-    for (const node of nodes) {
-      const nodePath = [...path, node.name];
-      if (node.id === nodeId) return { vault, node, parent, path: nodePath };
+export function collectExpandedIds(nodes: TreeNode[], includeFolders: boolean) {
+  const ids: string[] = [];
+  function visit(items: TreeNode[]) {
+    for (const node of items) {
       if (node.kind === 'folder') {
-        const result = visit(node.children, node, nodePath);
-        if (result) return result;
+        if (includeFolders) ids.push(node.id);
+        visit(node.children);
       }
     }
-    return null;
   }
-  return visit(vault.nodes, null, []);
+  visit(nodes);
+  return ids;
 }
 
-export function findLocation(workspace: WorkspaceData, nodeId: string | null): NodeLocation | null {
-  if (!nodeId) return null;
-  for (const vault of workspace.vaults) {
-    const location = getNodeLocation(vault, nodeId);
-    if (location) return location;
-  }
-  return null;
+export function listFolders(nodes: TreeNode[]): { id: string; path: string }[] {
+  return nodes.flatMap((node): { id: string; path: string }[] => {
+    if (node.kind !== 'folder') return [];
+    return [{ id: node.id, path: node.path }, ...listFolders(node.children)];
+  });
 }
 
 export function listNotes(nodes: TreeNode[]): NoteNode[] {
@@ -156,34 +45,23 @@ export function listNotes(nodes: TreeNode[]): NoteNode[] {
   });
 }
 
-export function firstNote(vault: Vault): NoteNode | null {
-  return listNotes(vault.nodes)[0] ?? null;
+export function getNodeLocation(vault: Vault, nodeId: string): NodeLocation | null {
+  function visit(nodes: TreeNode[], parent: FolderNode | null, path: string[]): NodeLocation | null {
+    for (const node of nodes) {
+      const nodePath = [...path, node.name];
+      if (node.id === nodeId) return { node, parent, path: nodePath };
+      if (node.kind === 'folder') {
+        const result = visit(node.children, node, nodePath);
+        if (result) return result;
+      }
+    }
+    return null;
+  }
+  return visit(vault.nodes, null, []);
 }
 
-export function createNote(name: string, initialContent = '', vaultId = '', parentPath = ''): NoteNode {
-  const now = new Date().toISOString();
-  const fileName = `${name}.md`;
-  return { id: crypto.randomUUID(), vaultId, name, kind: 'note', path: parentPath ? `${parentPath}/${fileName}` : fileName, initialContent, revision: 0, createdAt: now, updatedAt: now };
-}
-
-export function createFolder(name: string, vaultId = '', parentPath = ''): FolderNode {
-  const now = new Date().toISOString();
-  return { id: crypto.randomUUID(), vaultId, name, kind: 'folder', path: parentPath ? `${parentPath}/${name}` : name, children: [], revision: 0, createdAt: now, updatedAt: now };
-}
-
-export function createVault(name: string, type: VaultType): Vault {
-  return {
-    id: crypto.randomUUID(),
-    name,
-    type,
-    description: type === 'personal' ? '个人本地笔记空间' : '团队本地笔记空间',
-    rootPath: '',
-    mounted: true,
-    availability: 'available',
-    treeRevision: 0,
-    scanErrors: [],
-    nodes: [],
-  };
+export function findNote(nodes: TreeNode[], noteId: string): NoteNode | null {
+  return listNotes(nodes).find((note) => note.id === noteId) ?? null;
 }
 
 export function getNameError(name: string, siblings: TreeNode[], excludedId?: string) {
@@ -196,12 +74,6 @@ export function getNameError(name: string, siblings: TreeNode[], excludedId?: st
     return '同一目录中已经存在同名内容。';
   }
   return null;
-}
-
-export function validateName(name: string, siblings: TreeNode[], excludedId?: string) {
-  const error = getNameError(name, siblings, excludedId);
-  if (error) throw new Error(error);
-  return name.trim();
 }
 
 export function getAncestorIds(vault: Vault, nodeId: string) {
@@ -268,14 +140,8 @@ export function insertNode(nodes: TreeNode[], parentId: string | null, node: Tre
 }
 
 export function containsNode(node: TreeNode, targetId: string): boolean {
-  return node.id === targetId || node.kind === 'folder' && node.children.some((child) => containsNode(child, targetId));
-}
-
-export function replaceVault(workspace: WorkspaceData, vaultId: string, nodes: TreeNode[]): WorkspaceData {
-  return {
-    ...workspace,
-    vaults: workspace.vaults.map((vault) => vault.id === vaultId ? { ...vault, nodes } : vault),
-  };
+  if (node.id === targetId) return true;
+  return node.kind === 'folder' && node.children.some((child) => containsNode(child, targetId));
 }
 
 function removeIfPresent(nodes: TreeNode[], nodeId: string): TreeNode[] {
@@ -314,14 +180,38 @@ function applyChange(nodes: TreeNode[], change: VaultChangeEvent['changes'][numb
   return insertNode(without, nextParent ?? null, node);
 }
 
-export function applyVaultEvent(workspace: WorkspaceData, event: VaultChangeEvent): WorkspaceData {
-  const current = workspace.vaults.find((vault) => vault.id === event.vaultId);
-  if (!current || event.treeRevision < current.treeRevision) return workspace;
-  if (event.treeRevision === current.treeRevision && event.changes.length === 0) return workspace;
-  let nodes = current.nodes;
+/** 把 Rust 发布的目录增量应用到当前仓库的目录树；修订号没有推进的事件不改变界面。 */
+export function applyVaultEvent(vault: Vault, event: VaultChangeEvent): Vault {
+  if (event.vaultId !== vault.id || event.treeRevision < vault.treeRevision) return vault;
+  if (event.treeRevision === vault.treeRevision && event.changes.length === 0) return vault;
+  let nodes = vault.nodes;
   for (const change of event.changes) nodes = applyChange(nodes, change);
-  return {
-    ...workspace,
-    vaults: workspace.vaults.map((vault) => vault.id === event.vaultId ? { ...vault, nodes, treeRevision: event.treeRevision } : vault),
-  };
+  return { ...vault, nodes, treeRevision: event.treeRevision };
+}
+
+export function absolutePath(vault: Vault, node?: TreeNode) {
+  if (!node) return vault.rootPath;
+  return `${vault.rootPath.replace(/[\\/]+$/, '')}/${node.path}`;
+}
+
+export function resolveAsset(vault: Vault, note: NoteNode, source: string) {
+  const noteDirectory = note.path.split('/').slice(0, -1);
+  const segments = source.startsWith('/') ? [] : noteDirectory;
+  for (const segment of decodeURIComponent(source).split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') segments.pop();
+    else segments.push(segment);
+  }
+  const path = segments.join('/');
+  function find(nodes: TreeNode[]): TreeNode | null {
+    for (const node of nodes) {
+      if (node.path === path) return node;
+      if (node.kind === 'folder') {
+        const found = find(node.children);
+        if (found) return found;
+      }
+    }
+    return null;
+  }
+  return find(vault.nodes);
 }

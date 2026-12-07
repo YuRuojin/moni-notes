@@ -4,10 +4,19 @@ version = "0.1.0"
 description = "本地优先的 Markdown 笔记客户端"
 authors = ["Moni Notes"]
 edition = "2021"
+default-run = "moni-notes"
 
 [lib]
 name = "moni_notes_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "moni-notes"
+path = "src/main.rs"
+
+[[bin]]
+name = "moni-sync-server"
+path = "src/bin/sync_server.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -19,12 +28,21 @@ serde_json = "1"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-opener = "2.7.3"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
 notify = "9.0.0"
 walkdir = "2.5.1"
 sha2 = "0.11.3"
 hex = "0.4.3"
 mime_guess = "2.0.5"
 rusqlite = { version = "0.43.0", features = ["bundled"] }
+regex = "1"
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 chrono = { version = "0.4.45", features = ["serde"] }
 atomicwrites = "0.4.4"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util", "signal"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"

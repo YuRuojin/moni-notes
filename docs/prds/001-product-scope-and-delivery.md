@@ -12,11 +12,11 @@ Updated: 2026-12-05
 - `BASE-001` 正文以可访问的 Markdown 文件保存，用户可以直接使用其他编辑器读取和修改。
 - `BASE-002` 编辑过程中直接呈现 Markdown 渲染效果，无需打开独立预览页面。
 - `BASE-003` 个人文档与团队文档使用独立 Vault，同步、权限、附件和历史记录相互隔离。
-- `BASE-004` 工作区可以聚合多个 Vault，支持将本地文件夹打开为 Vault，左侧栏按工作区顺序平铺显示。
+- `BASE-004` 每个窗口只加载并显示一个 Vault，设备通过启动器与最近列表完成首次初始化、快速切换和多窗口打开。
 - `BASE-005` 每篇文档独立控制内部访问与公开发布，隐藏左侧栏不影响权限和同步。
 - `BASE-006` 同步必须明确区分本地已保存、服务器已接收、离线等待和冲突状态。
 - `BASE-007` 主题、动效、MCP、插件、PDF 和手写扩展不得侵入正文与文件存储核心。
-- `BASE-008` 输入、滚动、动画和搜索具有可测量的性能验收标准。
+- `BASE-008` 启动、切换、输入、滚动、动画和搜索具有可测量的性能验收标准，任何启动路径都不得出现无样式白屏。
 
 ## 平台顺序
 
@@ -51,13 +51,13 @@ Windows、Android、Linux 和 macOS 使用 Tauri 2 外壳。HarmonyOS 使用 Ark
 
 | 阶段 | 交付范围 | 完成入口 |
 | --- | --- | --- |
-| 阶段一 | Windows、Android 单机客户端；Vault、本地文件夹挂载、实时编辑、全局菜单、快捷键、搜索、双向链接、附件、历史、内部 API | [PRD-003](003-local-client.md)、[PRD-007](007-local-vault-context-menu-and-shortcuts.md) |
+| 阶段一 | Windows、Android 单机客户端；Vault 启动器、单仓库会话、本地文件夹打开、实时编辑、全局菜单、快捷键、搜索、双向链接、附件、历史、内部 API | [PRD-003](003-local-client.md)、[PRD-007](007-local-vault-context-menu-and-shortcuts.md)、[PRD-009](009-vault-launcher-and-single-vault-session.md) |
 | 阶段二 | 个人多设备同步、团队创建者私有同步、冲突处理、完整鸿蒙客户端 | [PRD-004](004-sync-and-harmonyos.md) |
 | 阶段三 | 团队成员、角色、多人编辑、评论、建议修改；Linux、macOS 客户端验收 | [PRD-005](005-team-collaboration-and-publishing.md) |
 | 阶段四 | Web 客户端、逐篇公开发布、自定义域名与 Wiki | [PRD-005](005-team-collaboration-and-publishing.md) |
 | 扩展阶段 | 公开插件、完整 MCP、PDF、手写和自定义交互块 | [PRD-006](006-extensibility-and-performance.md) |
 
-Vault 与工作区的详细规则见 [PRD-002](002-workspace-vault-and-access.md)。本地文件夹挂载、全局上下文菜单与快捷键规则见 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。仓库身份、悬停气泡与弹窗约束见 [PRD-008](008-workspace-identity-and-overlay-contracts.md)。
+Vault 与设备会话的详细规则见 [PRD-002](002-workspace-vault-and-access.md)。本地文件夹打开、全局上下文菜单与快捷键规则见 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)。仓库身份、悬停气泡与弹窗约束见 [PRD-008](008-workspace-identity-and-overlay-contracts.md)。首次启动、仓库切换、嵌套防护与迁移见 [PRD-009](009-vault-launcher-and-single-vault-session.md)。
 
 ## 跨阶段不变量
 
@@ -67,7 +67,7 @@ Vault 与工作区的详细规则见 [PRD-002](002-workspace-vault-and-access.md
 - `INV-004` 每个 Vault 只有一个主要同步目标，备份适配器使用独立任务。
 - `INV-005` 外部文档内容修改携带 `vaultId`、`documentId`、`baseRevision` 和 `operationId`；目录结构修改携带 `vaultId`、`targetId`、`baseTreeRevision` 和 `operationId`。
 - `INV-006` 修订号不匹配、数据校验失败和存储失败必须中止提交并报告错误，禁止静默覆盖或跳过。
-- `INV-007` 个人与团队 Vault 根目录禁止互相嵌套。
+- `INV-007` 任意两个 Vault 根目录禁止互相嵌套。
 - `INV-008` 公开页面读取指定发布修订，禁止直接公开实时草稿。
 
 ## 部署边界

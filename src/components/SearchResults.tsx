@@ -4,15 +4,18 @@ import { FileText, Search } from 'lucide-react';
 import type { SearchResult } from '../types';
 
 interface SearchResultsProps {
+  vaultId: string;
   query: string;
   results: SearchResult[];
+  /** 匹配的笔记总数；结果数量有上限时大于 `results.length` */
+  total: number;
   searching: boolean;
   onSelect: (noteId: string) => void;
 }
 
 const ROW_HEIGHT = 88;
 
-export function SearchResults({ query, results, searching, onSelect }: SearchResultsProps) {
+export function SearchResults({ vaultId, query, results, total, searching, onSelect }: SearchResultsProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);
   const [viewport, setViewport] = useState({ top: 0, height: 600 });
@@ -28,7 +31,12 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
   }, []);
 
   if (!searching && results.length === 0) {
-    return <NoData variant="search" size="small" icon={<Search size={40} />} title="没有找到相关笔记" description={`试试其他关键词，或搜索全部仓库。当前关键词：${query}`} />;
+    return (
+      <div className="search-results">
+        <div className="search-results-summary">找到 0 篇笔记</div>
+        <NoData variant="search" size="small" icon={<Search size={40} />} title="没有找到相关笔记" description={`试试其他名称、路径或正文中的关键词。当前关键词：${query}`} />
+      </div>
+    );
   }
 
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - 4);
@@ -47,7 +55,7 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
         });
       }}
     >
-      <div className="search-results-summary">{searching ? '正在搜索……' : `找到 ${results.length} 篇笔记`}</div>
+      <div className="search-results-summary">{searching ? '正在搜索……' : total > results.length ? `找到 ${total} 篇笔记，显示前 ${results.length} 篇` : `找到 ${results.length} 篇笔记`}</div>
       <div style={{ height: results.length * ROW_HEIGHT, position: 'relative' }}>
         {results.slice(start, end).map((result, index) => (
           <div
@@ -57,7 +65,7 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
             tabIndex={0}
             data-menu-context="search-result"
             data-shortcut-scope="tree"
-            data-vault-id={result.vault.id}
+            data-vault-id={vaultId}
             data-node-id={result.note.id}
             data-note-id={result.note.id}
             style={{ transform: `translateY(${(start + index) * ROW_HEIGHT}px)` }}
@@ -70,7 +78,7 @@ export function SearchResults({ query, results, searching, onSelect }: SearchRes
             }}
           >
             <div className="search-result-title"><FileText size={16} />{result.note.name}</div>
-            <div className="search-result-path">{result.vault.name} / {result.path}</div>
+            <div className="search-result-path">{result.path}</div>
             <div className="search-result-snippet">{result.snippet}</div>
           </div>
         ))}

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Button, Scrollbar } from 'animal-island-ui';
+import { Button, NoData, Scrollbar } from 'animal-island-ui';
 import { AppTooltip as Tooltip } from './AppTooltip';
 import {
   ArrowUpDown,
@@ -14,44 +14,49 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
-  Leaf,
   MoreHorizontal,
-  Users,
+  Plus,
 } from 'lucide-react';
-import { listNotes } from '../lib/workspace';
-import type { TreeNode, Vault } from '../types';
+import { containsNode } from '../lib/workspace';
+import type { SortMode, TreeNode, Vault } from '../types';
 
 export type TreeAction = 'new-note' | 'new-folder' | 'rename' | 'copy' | 'delete';
-export type TreeSortMode = 'manual' | 'name-asc' | 'name-desc' | 'modified' | 'created';
 
 interface FileTreeProps {
-  vaults: Vault[];
-  activeVaultId: string;
+  vault: Vault;
   expandedIds: Set<string>;
   selectedId: string | null;
-  sortMode: TreeSortMode;
+  sortMode: SortMode;
   autoReveal: boolean;
   showAllFiles: boolean;
   compact: boolean;
-  onSortModeChange: (mode: TreeSortMode) => void;
+  /** 上次保存的浏览位置，挂载时恢复。 */
+  scrollTop: number;
+  /** 每次推进都把选中行滚动到可见位置。 */
+  revealToken: number;
+  onScrollTopChange: (top: number) => void;
+  onSortModeChange: (mode: SortMode) => void;
   onToggleAutoReveal: () => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
   onToggle: (id: string) => void;
-  onActivate: (vaultId: string | null, rowId: string) => void;
-  onSelect: (vaultId: string, nodeId: string) => void;
-  onAction: (action: TreeAction, vaultId: string, nodeId?: string) => void;
-  onMove: (vaultId: string, nodeId: string, targetFolderId: string | null) => void;
+  onActivate: (nodeId: string) => void;
+  onSelect: (nodeId: string) => void;
+  onAction: (action: TreeAction, nodeId?: string) => void;
+  onMove: (nodeId: string, targetFolderId: string | null) => void;
   onError: (message: string) => void;
 }
 
-type Row =
-  | { key: string; type: 'vault'; id: string; vault: Vault }
-  | { key: string; type: 'node'; id: string; vault: Vault; node: TreeNode; depth: number };
+interface Row {
+  id: string;
+  node: TreeNode;
+  depth: number;
+}
 
 const OVERSCAN = 6;
+const ROOT_DROP = '__root__';
 
-function sortNodes(nodes: TreeNode[], mode: TreeSortMode) {
+function sortNodes(nodes: TreeNode[], mode: SortMode) {
   if (mode === 'manual') return nodes;
   return [...nodes].sort((left, right) => {
     if ((left.kind === 'folder') !== (right.kind === 'folder')) return left.kind === 'folder' ? -1 : 1;
@@ -62,53 +67,51 @@ function sortNodes(nodes: TreeNode[], mode: TreeSortMode) {
   });
 }
 
-function buildRows(vaults: Vault[], expandedIds: Set<string>, sortMode: TreeSortMode, showAllFiles: boolean): Row[] {
+function buildRows(nodes: TreeNode[], expandedIds: Set<string>, sortMode: SortMode, showAllFiles: boolean): Row[] {
   const rows: Row[] = [];
-  for (const vault of vaults) {
-    const vaultId = `vault:${vault.id}`;
-    rows.push({ key: vaultId, id: vaultId, type: 'vault', vault });
-    if (!expandedIds.has(vaultId) || !vault.mounted) continue;
-    const visit = (nodes: TreeNode[], depth: number) => {
-      for (const node of sortNodes(nodes, sortMode)) {
-        if (node.kind === 'asset' && !showAllFiles) continue;
-        rows.push({ key: node.id, id: node.id, type: 'node', vault, node, depth });
-        if (node.kind === 'folder' && expandedIds.has(node.id)) visit(node.children, depth + 1);
-      }
-    };
-    visit(vault.nodes, 1);
-  }
+  const visit = (items: TreeNode[], depth: number) => {
+    for (const node of sortNodes(items, sortMode)) {
+      if (node.kind === 'asset' && !showAllFiles) continue;
+      rows.push({ id: node.id, node, depth });
+      if (node.kind === 'folder' && expandedIds.has(node.id)) visit(node.children, depth + 1);
+    }
+  };
+  visit(nodes, 0);
   return rows;
 }
 
-function allFoldersExpanded(vaults: Vault[], expandedIds: Set<string>) {
-  function visit(nodes: TreeNode[]): boolean {
-    return nodes.every((node) => node.kind !== 'folder' || (expandedIds.has(node.id) && visit(node.children)));
+function allFoldersExpanded(nodes: TreeNode[], expandedIds: Set<string>) {
+  function visit(items: TreeNode[]): boolean {
+    return items.every((node) => node.kind !== 'folder' || (expandedIds.has(node.id) && visit(node.children)));
   }
-  return vaults.every((vault) => expandedIds.has(`vault:${vault.id}`) && visit(vault.nodes));
+  return visit(nodes);
 }
 
 export function FileTree(props: FileTreeProps) {
   const {
-    vaults, activeVaultId, expandedIds, selectedId, sortMode, autoReveal, showAllFiles, compact,
-    onSortModeChange, onToggleAutoReveal, onExpandAll, onCollapseAll, onToggle, onActivate, onSelect, onAction, onMove, onError,
+    vault, expandedIds, selectedId, sortMode, autoReveal, showAllFiles, compact, scrollTop, revealToken,
+    onScrollTopChange, onSortModeChange, onToggleAutoReveal, onExpandAll, onCollapseAll, onToggle, onActivate, onSelect, onAction, onMove, onError,
   } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);
-  const [viewport, setViewport] = useState({ top: 0, height: 600 });
+  const [viewport, setViewport] = useState({ top: scrollTop, height: 600 });
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const rowHeight = compact ? 34 : 40;
-  const rows = useMemo(() => buildRows(vaults, expandedIds, sortMode, showAllFiles), [vaults, expandedIds, sortMode, showAllFiles]);
+  const rows = useMemo(() => buildRows(vault.nodes, expandedIds, sortMode, showAllFiles), [vault.nodes, expandedIds, sortMode, showAllFiles]);
   const start = Math.max(0, Math.floor(viewport.top / rowHeight) - OVERSCAN);
   const end = Math.min(rows.length, Math.ceil((viewport.top + viewport.height) / rowHeight) + OVERSCAN);
-  const everythingExpanded = allFoldersExpanded(vaults, expandedIds);
+  const everythingExpanded = allFoldersExpanded(vault.nodes, expandedIds);
   // 目录树同一时间只有一个可聚焦行：优先键盘焦点，其次选中行，最后首行
   const focusableId = rows.some((row) => row.id === focusedId)
     ? focusedId
     : rows.some((row) => row.id === selectedId)
       ? selectedId
       : rows[0]?.id ?? null;
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const revealRef = useRef({ selectedId, revealToken });
 
   useEffect(() => {
     const element = containerRef.current;
@@ -119,6 +122,12 @@ export function FileTree(props: FileTreeProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // 恢复上次保存的浏览位置；首次挂载不执行自动定位
+  useLayoutEffect(() => {
+    const element = containerRef.current;
+    if (element) element.scrollTop = scrollTop;
+  }, [scrollTop]);
 
   useEffect(() => {
     if (!sortMenuOpen) return;
@@ -132,16 +141,19 @@ export function FileTree(props: FileTreeProps) {
   }, []);
 
   useEffect(() => {
-    if (!autoReveal || !selectedId || !containerRef.current) return;
-    const index = rows.findIndex((row) => row.id === selectedId);
+    const previous = revealRef.current;
+    if (previous.selectedId === selectedId && previous.revealToken === revealToken) return;
+    revealRef.current = { selectedId, revealToken };
+    if (!autoReveal || !selectedId) return;
+    const index = rowsRef.current.findIndex((row) => row.id === selectedId);
     if (index < 0) return;
-    containerRef.current.scrollTo({
-      top: Math.max(0, index * rowHeight - containerRef.current.clientHeight / 2),
+    containerRef.current?.scrollTo({
+      top: Math.max(0, index * rowHeight - (containerRef.current.clientHeight || 600) / 2),
       behavior: 'auto',
     });
-  }, [autoReveal, selectedId, rows, rowHeight]);
+  }, [autoReveal, selectedId, revealToken, rowHeight]);
 
-  function openMenu(event: React.MouseEvent, vaultId: string, node?: TreeNode) {
+  function openMenu(event: React.MouseEvent, node: TreeNode) {
     event.preventDefault();
     event.stopPropagation();
     const element = event.currentTarget.closest<HTMLElement>('[data-menu-context]');
@@ -150,9 +162,9 @@ export function FileTree(props: FileTreeProps) {
       detail: {
         scope: 'tree',
         element,
-        vaultId,
-        nodeId: node?.id,
-        noteId: node?.kind === 'note' ? node.id : undefined,
+        vaultId: vault.id,
+        nodeId: node.id,
+        noteId: node.kind === 'note' ? node.id : undefined,
         rootPath: element.dataset.rootPath,
       },
     }));
@@ -175,27 +187,37 @@ export function FileTree(props: FileTreeProps) {
     });
   }
 
-  function startDrag(event: React.DragEvent, vaultId: string, node: TreeNode) {
+  function startDrag(event: React.DragEvent, node: TreeNode) {
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('application/x-moni-node', JSON.stringify({ vaultId, nodeId: node.id }));
+    event.dataTransfer.setData('application/x-moni-node', JSON.stringify({ vaultId: vault.id, nodeId: node.id }));
   }
 
-  function drop(event: React.DragEvent, vaultId: string, targetFolderId: string | null) {
+  function drop(event: React.DragEvent, targetFolderId: string | null) {
     event.preventDefault();
+    event.stopPropagation();
     setDropTarget(null);
     const payload = JSON.parse(event.dataTransfer.getData('application/x-moni-node')) as { vaultId: string; nodeId: string };
-    if (payload.vaultId !== vaultId) {
-      onError('跨 Vault 移动需要通过导出与导入完成。');
+    if (payload.vaultId !== vault.id) {
+      onError('内容只能在本仓库内移动，跨仓库移动请使用导出与导入。');
       return;
     }
-    onMove(payload.vaultId, payload.nodeId, targetFolderId);
+    const source = rows.find((row) => row.id === payload.nodeId)?.node;
+    if (!source) {
+      onError('要移动的内容已经不在目录中，请重新拖动。');
+      return;
+    }
+    if (targetFolderId && source.kind === 'folder' && (source.id === targetFolderId || containsNode(source, targetFolderId))) {
+      onError('目录不能移动到自身或自己的子目录中。');
+      return;
+    }
+    onMove(payload.nodeId, targetFolderId);
   }
 
   return (
-    <div className="file-tree-shell" data-menu-context="tree-blank" data-shortcut-scope="tree">
+    <div className="file-tree-shell" data-menu-context="tree-blank" data-shortcut-scope="tree" data-vault-id={vault.id} data-root-path={vault.rootPath}>
       <div className="file-tree-toolbar" role="toolbar" aria-label="目录工具">
-        <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={17} />} aria-label="新建笔记" onClick={() => onAction('new-note', activeVaultId)} /></Tooltip>
-        <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={17} />} aria-label="新建目录" onClick={() => onAction('new-folder', activeVaultId)} /></Tooltip>
+        <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={17} />} aria-label="新建笔记" onClick={() => onAction('new-note')} /></Tooltip>
+        <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={17} />} aria-label="新建目录" onClick={() => onAction('new-folder')} /></Tooltip>
         <div className="tree-sort-wrapper" onClick={(event) => event.stopPropagation()}>
           <Tooltip title="排序" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<ArrowUpDown size={17} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
           <AnimatePresence>
@@ -250,121 +272,136 @@ export function FileTree(props: FileTreeProps) {
           />
         </Tooltip>
       </div>
-      <Scrollbar
-        className="file-tree"
-        ref={containerRef}
-        height="100%"
-        thumbColor="var(--animal-primary-color-active)"
-        thumbSize={8}
-        role="tree"
-        aria-label="仓库目录"
-        onScroll={(event) => {
-          if (frameRef.current !== null) return;
-          const top = event.currentTarget.scrollTop;
-          frameRef.current = requestAnimationFrame(() => {
-            setViewport((current) => ({ ...current, top }));
-            frameRef.current = null;
-          });
+      <div
+        className="file-tree-area"
+        onDragOver={(event) => {
+          if (event.target instanceof HTMLElement && event.target.closest('[data-row-id]')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setDropTarget(ROOT_DROP);
+        }}
+        onDragLeave={(event) => {
+          if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+          setDropTarget(null);
+        }}
+        onDrop={(event) => {
+          if (event.target instanceof HTMLElement && event.target.closest('[data-row-id]')) return;
+          drop(event, null);
         }}
       >
-        <div className="file-tree-spacer" style={{ height: rows.length * rowHeight }}>
-          {rows.slice(start, end).map((row, visibleIndex) => {
-            const index = start + visibleIndex;
-            const expanded = expandedIds.has(row.id);
-            const isSelected = row.id === selectedId;
-            const isDropTarget = dropTarget === row.id;
-            return (
-              <div
-                key={row.key}
-                data-row-id={row.id}
-                className={`tree-row tree-row-${row.type}${isSelected ? ' is-selected' : ''}${isDropTarget ? ' is-drop-target' : ''}`}
-                style={{ height: rowHeight, transform: `translateY(${index * rowHeight}px)`, paddingLeft: row.type === 'node' ? 10 + row.depth * 16 : 10 }}
-                role="treeitem"
-                aria-level={row.type === 'node' ? row.depth + 1 : 1}
-                aria-expanded={row.type === 'node' && row.node.kind === 'note' ? undefined : expanded}
-                aria-selected={isSelected}
-                tabIndex={row.id === focusableId ? 0 : -1}
-                data-menu-context={row.type === 'vault' ? !row.vault.mounted || ['missing', 'permissionRequired'].includes(row.vault.availability) ? 'vault-unavailable' : 'vault' : `tree-${row.node.kind}`}
-                data-shortcut-scope="tree"
-                data-vault-id={row.vault.id}
-                data-node-id={row.type === 'node' ? row.node.id : undefined}
-                data-note-id={row.type === 'node' && row.node.kind === 'note' ? row.node.id : undefined}
-                data-root-path={row.vault.rootPath}
-                onClick={() => {
-                  setFocusedId(row.id);
-                  onActivate(row.vault.id, row.id);
-                  if (row.type === 'node') {
-                    if (row.node.kind === 'folder') onToggle(row.node.id);
-                    else onSelect(row.vault.id, row.node.id);
-                  } else onToggle(row.id);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === ' ') {
-                    event.preventDefault();
-                    if (row.type === 'node' && row.node.kind !== 'folder') onSelect(row.vault.id, row.node.id);
-                    else onToggle(row.id);
-                  }
-                  if (event.key === 'ArrowRight' && !expanded) onToggle(row.id);
-                  if (event.key === 'ArrowLeft' && expanded) onToggle(row.id);
-                  if (event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    moveFocus(Math.min(rows.length - 1, index + 1));
-                  }
-                  if (event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    moveFocus(Math.max(0, index - 1));
-                  }
-                  if (event.key === 'Home') {
-                    event.preventDefault();
-                    moveFocus(0);
-                  }
-                  if (event.key === 'End') {
-                    event.preventDefault();
-                    moveFocus(rows.length - 1);
-                  }
-                }}
-                draggable={row.type === 'node'}
-                onDragStart={(event) => {
-                  if (row.type === 'node') startDrag(event, row.vault.id, row.node);
-                }}
-                onDragOver={(event) => {
-                  if (row.type === 'vault' || (row.type === 'node' && row.node.kind === 'folder')) {
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = 'move';
-                    setDropTarget(row.id);
-                  }
-                }}
-                onDragLeave={() => setDropTarget(null)}
-                onDrop={(event) => {
-                  if (row.type === 'vault') drop(event, row.vault.id, null);
-                  if (row.type === 'node' && row.node.kind === 'folder') drop(event, row.vault.id, row.node.id);
-                }}
-              >
-                {row.type === 'vault' ? (
-                  <>
-                    <span className={`tree-vault-icon is-${row.vault.type}`}>
-                      {row.vault.type === 'personal' ? <Leaf size={18} /> : <Users size={18} />}
-                    </span>
-                    <span className="tree-vault-name">{row.vault.name}</span>
-                    <span className="tree-count">{listNotes(row.vault.nodes).length}</span>
-                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.vault.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id)} />
-                  </>
-                ) : null}
-                {row.type === 'node' ? (
-                  <>
+        <Scrollbar
+          className={`file-tree${dropTarget === ROOT_DROP ? ' is-drop-target' : ''}`}
+          ref={containerRef}
+          height="100%"
+          thumbColor="var(--animal-primary-color-active)"
+          thumbSize={8}
+          role="tree"
+          aria-label={`${vault.name}的目录`}
+          onScroll={(event) => {
+            const top = event.currentTarget.scrollTop;
+            onScrollTopChange(top);
+            if (frameRef.current !== null) return;
+            frameRef.current = requestAnimationFrame(() => {
+              setViewport((current) => ({ ...current, top }));
+              frameRef.current = null;
+            });
+          }}
+        >
+          {rows.length === 0 ? (
+            <NoData
+              className="file-tree-empty"
+              size="small"
+              variant="simple"
+              icon={<FileText size={34} />}
+              title={vault.nodes.length === 0 ? '仓库中还没有笔记' : '当前筛选条件下没有内容'}
+              description={vault.nodes.length === 0 ? '新建一篇 Markdown 笔记，直接开始记录。' : '在排序菜单或文件设置中显示全部类型的文件。'}
+              extra={<Button type="primary" size="small" icon={<Plus size={16} />} onClick={() => onAction('new-note')}>新建笔记</Button>}
+            />
+          ) : (
+            <div className="file-tree-spacer" style={{ height: rows.length * rowHeight }}>
+              {rows.slice(start, end).map((row, visibleIndex) => {
+                const index = start + visibleIndex;
+                const expanded = expandedIds.has(row.id);
+                const isSelected = row.id === selectedId;
+                const isDropTarget = dropTarget === row.id;
+                const isFolder = row.node.kind === 'folder';
+                return (
+                  <div
+                    key={row.id}
+                    data-row-id={row.id}
+                    className={`tree-row tree-row-${row.node.kind}${isSelected ? ' is-selected' : ''}${isDropTarget ? ' is-drop-target' : ''}`}
+                    style={{ height: rowHeight, transform: `translateY(${index * rowHeight}px)`, paddingLeft: 10 + row.depth * 16 }}
+                    role="treeitem"
+                    aria-level={row.depth + 1}
+                    aria-expanded={isFolder ? expanded : undefined}
+                    aria-selected={isSelected}
+                    tabIndex={row.id === focusableId ? 0 : -1}
+                    data-menu-context={`tree-${row.node.kind}`}
+                    data-shortcut-scope="tree"
+                    data-vault-id={vault.id}
+                    data-node-id={row.node.id}
+                    data-note-id={row.node.kind === 'note' ? row.node.id : undefined}
+                    data-root-path={vault.rootPath}
+                    onClick={() => {
+                      setFocusedId(row.id);
+                      onActivate(row.node.id);
+                      if (isFolder) onToggle(row.node.id);
+                      else onSelect(row.node.id);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === ' ') {
+                        event.preventDefault();
+                        if (isFolder) onToggle(row.node.id);
+                        else onSelect(row.node.id);
+                      }
+                      if (event.key === 'ArrowRight' && isFolder && !expanded) onToggle(row.node.id);
+                      if (event.key === 'ArrowLeft' && expanded) onToggle(row.node.id);
+                      if (event.key === 'ArrowDown') {
+                        event.preventDefault();
+                        moveFocus(Math.min(rows.length - 1, index + 1));
+                      }
+                      if (event.key === 'ArrowUp') {
+                        event.preventDefault();
+                        moveFocus(Math.max(0, index - 1));
+                      }
+                      if (event.key === 'Home') {
+                        event.preventDefault();
+                        moveFocus(0);
+                      }
+                      if (event.key === 'End') {
+                        event.preventDefault();
+                        moveFocus(rows.length - 1);
+                      }
+                    }}
+                    draggable
+                    onDragStart={(event) => startDrag(event, row.node)}
+                    onDragOver={(event) => {
+                      if (!isFolder) return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      event.dataTransfer.dropEffect = 'move';
+                      setDropTarget(row.node.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dropTarget === row.node.id) setDropTarget(null);
+                    }}
+                    onDrop={(event) => {
+                      if (isFolder) drop(event, row.node.id);
+                    }}
+                  >
                     <span className="tree-node-icon">
-                      {row.node.kind === 'folder' ? (expanded ? <FolderOpen size={18} /> : <Folder size={18} />)
+                      {isFolder ? (expanded ? <FolderOpen size={18} /> : <Folder size={18} />)
                         : row.node.kind === 'note' ? <FileText size={18} /> : <File size={18} />}
                     </span>
                     <span className="tree-node-name">{row.node.name}</span>
-                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.vault.id, row.node)} />
-                  </>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      </Scrollbar>
+                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.node)} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Scrollbar>
+      </div>
     </div>
   );
 }

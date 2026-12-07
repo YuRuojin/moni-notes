@@ -88,11 +88,25 @@
 }
 
 .right-panel-content {
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 6px;
   overflow: hidden;
   color: var(--animal-text-color);
+}
+
+.right-panel-error {
+  position: absolute;
+  inset: 6px 6px auto;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--animal-error-color-bg);
+  color: var(--animal-error-color-active);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .info-scroll {

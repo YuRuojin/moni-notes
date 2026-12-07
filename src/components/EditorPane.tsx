@@ -23,6 +23,7 @@ import dayjs from 'dayjs';
 import { MarkdownEditor, type MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import type { EditorCommand } from '../editor/commands';
 import { getSessionSnapshot, openDocument, subscribeToSession } from '../lib/documentStore';
+import { failureMessage } from '../lib/vaultApi';
 import type { NoteNode, Vault } from '../types';
 import type { AppSettings } from '../settings/model';
 import { primaryBinding } from '../commands/registry';
@@ -35,6 +36,7 @@ interface EditorPaneProps {
   editorRef?: RefObject<MarkdownEditorHandle | null>;
   onWikiLink: (target: string) => void;
   onPasteFiles: (files: File[]) => Promise<void>;
+  onReady: () => void;
 }
 
 const formattingTools: { command: EditorCommand; label: string; icon: React.ReactNode }[] = [
@@ -55,7 +57,7 @@ const blockTools: { command: EditorCommand; label: string; icon: React.ReactNode
   { command: 'codeBlock', label: '代码块', icon: <SquareCode size={18} /> },
 ];
 
-export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink, onPasteFiles }: EditorPaneProps) {
+export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink, onPasteFiles, onReady }: EditorPaneProps) {
   const internalEditorRef = useRef<MarkdownEditorHandle>(null);
   const editorRef = providedEditorRef ?? internalEditorRef;
   const scrollbarRailRef = useRef<HTMLDivElement>(null);
@@ -71,6 +73,8 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       if (snapshot.status === 'saved') {
         void openDocument(note).then((session) => {
           if (active) setCharacters(session.text.toString().replace(/\s/g, '').length);
+        }).catch((error: unknown) => {
+          if (active) setSaveError(failureMessage(error));
         });
       }
     });
@@ -80,6 +84,8 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       setUpdatedAt(snapshot.updatedAt);
       setSaveError(snapshot.error);
       setCharacters(session.text.toString().replace(/\s/g, '').length);
+    }).catch((error: unknown) => {
+      if (active) setSaveError(failureMessage(error));
     });
     return () => {
       active = false;
@@ -143,7 +149,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
       </div>
       <div className="editor-page">
         <div className="editor-page-inner">
-          <MarkdownEditor ref={editorRef} note={note} settings={settings} onWikiLink={onWikiLink} onPasteFiles={onPasteFiles} scrollbarRail={scrollbarRailRef} />
+          <MarkdownEditor ref={editorRef} note={note} settings={settings} onWikiLink={onWikiLink} onPasteFiles={onPasteFiles} scrollbarRail={scrollbarRailRef} onReady={onReady} />
         </div>
         <div className="editor-scrollbar-rail" ref={scrollbarRailRef} />
       </div>

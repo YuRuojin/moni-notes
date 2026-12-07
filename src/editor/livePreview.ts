@@ -29,6 +29,7 @@ import {
   TableWidget,
   TaskWidget,
   TocWidget,
+  mathReady,
   type EditorContext,
 } from './markdownWidgets';
 
@@ -568,25 +569,37 @@ export function livePreview(onWikiLink: (target: string) => void, context: Edito
       return next;
     },
   });
-  const scheduleDecorations = (view: EditorView) => {
-    queueMicrotask(() => {
-      if (!view.dom.isConnected) return;
-      const collapsed = view.state.field(collapsedField);
-      const decorations = buildDecorations(view.state, view.visibleRanges, context, collapsed, (from, isCollapsed) => {
-        view.dispatch({ effects: toggleCallout.of({ from, collapsed: isCollapsed }) });
-      });
-      view.dispatch({ effects: setDecorations.of(decorations) });
+  const rebuildDecorations = (view: EditorView) => {
+    const collapsed = view.state.field(collapsedField);
+    const decorations = buildDecorations(view.state, view.visibleRanges, context, collapsed, (from, isCollapsed) => {
+      view.dispatch({ effects: toggleCallout.of({ from, collapsed: isCollapsed }) });
     });
+    view.dispatch({ effects: setDecorations.of(decorations) });
   };
+  // 连续输入期间推迟装饰重建：整篇文档的分析可能很慢，输入事件本身保持即时
   const plugin = ViewPlugin.fromClass(class implements PluginValue {
+    private timer: number | null = null;
+
     constructor(view: EditorView) {
-      scheduleDecorations(view);
+      this.schedule(view, 0);
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(toggleCallout))) || syntaxTree(update.state) !== syntaxTree(update.startState)) {
-        scheduleDecorations(update.view);
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(toggleCallout) || effect.is(mathReady))) || syntaxTree(update.state) !== syntaxTree(update.startState)) {
+        this.schedule(update.view, 120);
       }
+    }
+
+    destroy() {
+      if (this.timer !== null) window.clearTimeout(this.timer);
+    }
+
+    private schedule(view: EditorView, delay: number) {
+      if (this.timer !== null) window.clearTimeout(this.timer);
+      this.timer = window.setTimeout(() => {
+        this.timer = null;
+        if (view.dom.isConnected) rebuildDecorations(view);
+      }, delay);
     }
   });
 
