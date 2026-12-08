@@ -1,5 +1,7 @@
+// 组件库样式最先加载，界面自己的样式全部在它之后生效
+import 'animal-island-ui/style';
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, Cursor, Input, NoData } from 'animal-island-ui';
+import { Button, Input, NoData } from 'animal-island-ui';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import * as Y from 'yjs';
 import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness.js';
@@ -7,7 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { readImage as readNativeImage } from '@tauri-apps/plugin-clipboard-manager';
 import dayjs from 'dayjs';
-import { FileText, Folder, Leaf, PanelLeft, PanelRight, Plus, Search, Settings as SettingsIcon, Trash2, X, AlertTriangle } from 'lucide-react';
+import { FileText, Folder, Leaf, Loader2, PanelLeft, PanelRight, Plus, Search, Settings as SettingsIcon, Trash2, X, AlertTriangle } from 'lucide-react';
 import { AppTooltip as Tooltip } from '../components/AppTooltip';
 import { AnimatedSelect } from '../components/AnimatedSelect';
 import { AppDialog } from '../components/AppDialog';
@@ -38,6 +40,7 @@ import {
 } from '../lib/workspace';
 import { useApp } from './AppContext';
 import { clipboardText, copyText, canRunCommonCommand, isCommonCommand, runCommonCommand } from './commonCommands';
+import { motionInitial, motionTransition } from './motion';
 import { DocumentTabs, type DocumentTab } from './DocumentTabs';
 import { Notifier } from './Notifier';
 import { SurfaceDialogs } from './SurfaceDialogs';
@@ -56,7 +59,6 @@ import type {
   Vault,
   VaultUiSession,
 } from '../types';
-import 'animal-island-ui/style';
 import '../styles.css';
 import '../themes.css';
 import './app.css';
@@ -971,195 +973,193 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       <Notifier />
       <SurfaceDialogs vault={vault} />
       {actions.dialogs(session)}
-      <Cursor forceAll={false}>
-        <MotionConfig reducedMotion={motionLevel} transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}>
-          <div className={`app-shell${switching ? ' is-switching' : ''}`}>
-            <header className="topbar native-titlebar" data-tauri-drag-region="">
-              <div className="topbar-leading">
-                <Tooltip title={ui.sidebarVisible ? '隐藏文件面板' : '显示文件面板'} placement="bottom">
-                  <Button
-                    type="text"
-                    className="topbar-icon-button"
-                    icon={<PanelLeft size={20} />}
-                    aria-label="显示或隐藏文件面板"
-                    aria-pressed={ui.sidebarVisible}
-                    onClick={() => setUi((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }))}
-                  />
-                </Tooltip>
-                <VaultSwitcher
-                  open={switcherOpen}
-                  onOpenChange={setSwitcherOpen}
-                  switching={switching}
-                  onSwitch={(record) => {
-                    setSwitcherOpen(false);
-                    return actions.openRecord(record);
-                  }}
-                  onNewWindow={actions.openInNewWindow}
-                  onCreate={actions.openCreate}
-                  onOpenLocal={actions.openLocal}
-                  onManage={actions.openManage}
-                  onRelocate={actions.relocate}
+      <MotionConfig reducedMotion={motionLevel} transition={motionTransition(motionDisabled, { duration: 0.25, ease: [0.4, 0, 0.2, 1] })}>
+        <div className={`app-shell${switching ? ' is-switching' : ''}`}>
+          <header className="topbar native-titlebar" data-tauri-drag-region="">
+            <div className="topbar-leading">
+              <Tooltip title={ui.sidebarVisible ? '隐藏文件面板' : '显示文件面板'} placement="bottom">
+                <Button
+                  type="text"
+                  className="topbar-icon-button"
+                  icon={<PanelLeft size={20} />}
+                  aria-label="显示或隐藏文件面板"
+                  aria-pressed={ui.sidebarVisible}
+                  onClick={() => setUi((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }))}
                 />
-              </div>
-              <div className="global-search">
-                <Input
-                  id="global-note-search"
-                  value={query}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setUi((current) => ({ ...current, searchQuery: value, view: value.trim() ? 'search' : 'tree' }));
-                  }}
-                  onClear={() => setUi((current) => ({ ...current, searchQuery: '', view: 'tree' }))}
-                  prefix={<Search size={18} />}
-                  placeholder="搜索当前仓库的笔记、路径与正文"
-                  allowClear
-                  aria-label="搜索当前仓库的笔记"
-                />
-              </div>
-              <div className="topbar-actions">
-                <Tooltip title={`${syncInfo.label}，打开同步设置`} placement="bottom">
-                  <button type="button" className={`sync-chip is-${syncInfo.tone}`} onClick={() => openSettings('sync')}>
-                    <span className="sync-chip-dot" />
-                    <span className="sync-chip-text">{syncInfo.label}</span>
-                  </button>
-                </Tooltip>
-                <Tooltip title={`设置 ${primaryBinding(settings, 'settings.open')}`} placement="bottom"><Button type="text" size="small" icon={<SettingsIcon size={20} />} aria-label="设置" onClick={() => openSettings()} /></Tooltip>
-                <Tooltip title={settings.appearance.showRightPanel ? '收起笔记信息' : '显示笔记信息'} placement="bottom"><Button type="text" size="small" icon={<PanelRight size={20} />} aria-label="切换笔记信息栏" aria-pressed={settings.appearance.showRightPanel} onClick={toggleRightPanel} /></Tooltip>
-              </div>
-              <WindowControls />
-            </header>
-            <div className={`workspace-layout${ui.sidebarVisible ? '' : ' sidebar-hidden'}`}>
-              {settings.appearance.showQuickRail ? <QuickRail onFiles={() => setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }))} onSearch={focusSearch} onTrash={openTrash} onSettings={() => openSettings()} /> : null}
-              <AnimatePresence initial={false}>
-                {ui.sidebarVisible ? (
-                  <motion.div key="file-panel" className="left-sidebar-frame" initial={{ width: 0, marginRight: 0, opacity: 0 }} animate={{ width: 280, marginRight: 14, opacity: 1 }} exit={{ width: 0, marginRight: 0, opacity: 0 }} transition={{ duration: motionDisabled ? 0 : 0.25 }}>
-                    <motion.aside className="workspace-sidebar" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
-                      {searchingView ? (
-                        <SearchResults vaultId={vaultId} query={query.trim()} results={searchResults} total={searchTotal} searching={searching} onSelect={selectNode} />
-                      ) : (
-                        <FileTree
-                          vault={vault}
-                          expandedIds={expandedIds}
-                          selectedId={ui.selectedId}
-                          sortMode={ui.sortMode}
-                          autoReveal={ui.autoReveal}
-                          showAllFiles={settings.files.showAllFiles}
-                          compact={settings.appearance.density === 'compact'}
-                          scrollTop={ui.scrollTop}
-                          revealToken={revealToken}
-                          onScrollTopChange={(top) => {
-                            scrollTopRef.current = top;
-                            scheduleUiSave();
-                          }}
-                          onSortModeChange={(sortMode) => setUi((current) => ({ ...current, sortMode }))}
-                          onToggleAutoReveal={() => {
-                            const enabled = !ui.autoReveal;
-                            setUi((current) => ({ ...current, autoReveal: enabled }));
-                            if (enabled) setRevealToken((value) => value + 1);
-                          }}
-                          onExpandAll={() => setUi((current) => ({ ...current, expandedIds: collectExpandedIds(vault.nodes, true) }))}
-                          onCollapseAll={() => setUi((current) => ({ ...current, expandedIds: collectExpandedIds(vault.nodes, false) }))}
-                          onToggle={toggleExpanded}
-                          onActivate={activateRow}
-                          onSelect={selectNode}
-                          onAction={handleTreeAction}
-                          onMove={(nodeId, targetFolderId) => void commandBus.execute('node.move', { scope: 'tree', vaultId, nodeId, targetFolderId })}
-                          onError={(message) => showNotice(message, 'error')}
-                        />
-                      )}
-                      {legacyHint ? (
-                        <div className="sidebar-notice">
-                          <span>检测到浏览器原型留下的笔记，可以迁移到本地仓库。</span>
-                          <Button type="text" size="small" onClick={() => {
-                            setLegacyHint(false);
-                            openMigration();
-                          }}>迁移</Button>
-                          <Button type="text" size="small" icon={<X size={14} />} aria-label="关闭迁移提示" onClick={() => {
-                            localStorage.setItem(LEGACY_HINT_KEY, 'dismissed');
-                            setLegacyHint(false);
-                          }} />
-                        </div>
-                      ) : null}
-                      {(scanning || scanErrors.length > 0) ? (
-                        <div className={`sidebar-scan${scanErrors.length ? ' has-errors' : ''}`} role="status">
-                          {scanning ? <span>正在校验目录…</span> : <span>目录校验发现 {scanErrors.length} 个问题</span>}
-                          {scanErrors.length ? <Tooltip title={scanErrors.join('\n')}><Button type="text" size="small" icon={<AlertTriangle size={14} />} aria-label="查看目录校验问题" onClick={() => showNotice(scanErrors[0], 'error')} /></Tooltip> : null}
-                        </div>
-                      ) : null}
-                    </motion.aside>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-              <div className="document-column">
-                {tabs.length || peers.length ? (
-                  <div className="document-tabs-bar">
-                    <DocumentTabs vaultId={vaultId} tabs={tabs} activeId={ui.openDocumentId} onSelect={selectNode} onClose={closeTab} />
-                    {peers.length ? (
-                      <div className="document-presence" aria-label="正在查看这个仓库的其他参与者">
-                        {peerViews.map((peer) => (
-                          <Tooltip key={peer.clientId} title={`${peer.name} 正在查看这篇笔记`}>
-                            <span className="presence-avatar is-here" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
-                          </Tooltip>
-                        ))}
-                        {otherViews.map((peer) => (
-                          <Tooltip key={peer.clientId} title={`${peer.name} 正在查看仓库中的其他笔记`}>
-                            <span className="presence-avatar" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
-                          </Tooltip>
-                        ))}
+              </Tooltip>
+              <VaultSwitcher
+                open={switcherOpen}
+                onOpenChange={setSwitcherOpen}
+                switching={switching}
+                onSwitch={(record) => {
+                  setSwitcherOpen(false);
+                  return actions.openRecord(record);
+                }}
+                onNewWindow={actions.openInNewWindow}
+                onCreate={actions.openCreate}
+                onOpenLocal={actions.openLocal}
+                onManage={actions.openManage}
+                onRelocate={actions.relocate}
+              />
+            </div>
+            <div className="global-search">
+              <Input
+                id="global-note-search"
+                value={query}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setUi((current) => ({ ...current, searchQuery: value, view: value.trim() ? 'search' : 'tree' }));
+                }}
+                onClear={() => setUi((current) => ({ ...current, searchQuery: '', view: 'tree' }))}
+                prefix={<Search size={16} />}
+                placeholder="搜索当前仓库的笔记、路径与正文"
+                allowClear
+                aria-label="搜索当前仓库的笔记"
+              />
+            </div>
+            <div className="topbar-actions">
+              <Tooltip title={`${syncInfo.label}，打开同步设置`} placement="bottom">
+                <button type="button" className={`sync-chip is-${syncInfo.tone}`} onClick={() => openSettings('sync')}>
+                  <span className="sync-chip-dot" />
+                  <span className="sync-chip-text">{syncInfo.label}</span>
+                </button>
+              </Tooltip>
+              <Tooltip title={`设置 ${primaryBinding(settings, 'settings.open')}`} placement="bottom"><Button type="text" size="small" icon={<SettingsIcon size={20} />} aria-label="设置" onClick={() => openSettings()} /></Tooltip>
+              <Tooltip title={settings.appearance.showRightPanel ? '收起笔记信息' : '显示笔记信息'} placement="bottom"><Button type="text" size="small" icon={<PanelRight size={20} />} aria-label="切换笔记信息栏" aria-pressed={settings.appearance.showRightPanel} onClick={toggleRightPanel} /></Tooltip>
+            </div>
+            <WindowControls />
+          </header>
+          <div className={`workspace-layout${ui.sidebarVisible ? '' : ' sidebar-hidden'}`}>
+            {settings.appearance.showQuickRail ? <QuickRail onFiles={() => setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }))} onSearch={focusSearch} onTrash={openTrash} onSettings={() => openSettings()} /> : null}
+            <AnimatePresence initial={false}>
+              {ui.sidebarVisible ? (
+                <motion.div key="file-panel" className="left-sidebar-frame" initial={motionInitial(motionDisabled, { width: 0, marginRight: 0, opacity: 0 })} animate={{ width: 280, marginRight: 14, opacity: 1 }} exit={{ width: 0, marginRight: 0, opacity: 0 }} transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}>
+                  <motion.aside className="workspace-sidebar" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
+                    {searchingView ? (
+                      <SearchResults vaultId={vaultId} query={query.trim()} results={searchResults} total={searchTotal} searching={searching} onSelect={selectNode} />
+                    ) : (
+                      <FileTree
+                        vault={vault}
+                        expandedIds={expandedIds}
+                        selectedId={ui.selectedId}
+                        sortMode={ui.sortMode}
+                        autoReveal={ui.autoReveal}
+                        showAllFiles={settings.files.showAllFiles}
+                        compact={settings.appearance.density === 'compact'}
+                        scrollTop={ui.scrollTop}
+                        revealToken={revealToken}
+                        onScrollTopChange={(top) => {
+                          scrollTopRef.current = top;
+                          scheduleUiSave();
+                        }}
+                        onSortModeChange={(sortMode) => setUi((current) => ({ ...current, sortMode }))}
+                        onToggleAutoReveal={() => {
+                          const enabled = !ui.autoReveal;
+                          setUi((current) => ({ ...current, autoReveal: enabled }));
+                          if (enabled) setRevealToken((value) => value + 1);
+                        }}
+                        onExpandAll={() => setUi((current) => ({ ...current, expandedIds: collectExpandedIds(vault.nodes, true) }))}
+                        onCollapseAll={() => setUi((current) => ({ ...current, expandedIds: collectExpandedIds(vault.nodes, false) }))}
+                        onToggle={toggleExpanded}
+                        onActivate={activateRow}
+                        onSelect={selectNode}
+                        onAction={handleTreeAction}
+                        onMove={(nodeId, targetFolderId) => void commandBus.execute('node.move', { scope: 'tree', vaultId, nodeId, targetFolderId })}
+                        onError={(message) => showNotice(message, 'error')}
+                      />
+                    )}
+                    {legacyHint ? (
+                      <div className="sidebar-notice">
+                        <span>检测到浏览器原型留下的笔记，可以迁移到本地仓库。</span>
+                        <Button type="text" size="small" onClick={() => {
+                          setLegacyHint(false);
+                          openMigration();
+                        }}>迁移</Button>
+                        <Button type="text" size="small" icon={<X size={14} />} aria-label="关闭迁移提示" onClick={() => {
+                          localStorage.setItem(LEGACY_HINT_KEY, 'dismissed');
+                          setLegacyHint(false);
+                        }} />
                       </div>
                     ) : null}
-                  </div>
-                ) : null}
-                <div className="document-stage" inert={switching}>
-                  <AnimatePresence mode="wait" initial={false}>
-                    {selectedNote && openLocation ? (
-                      <motion.div className="document-transition" key={selectedNote.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4, transition: { duration: 0.12 } }} transition={{ duration: 0.22 }}>
-                        <DocumentBoundary key={editorRetry} onRetry={() => setEditorRetry((value) => value + 1)}>
-                          <Suspense fallback={<DocumentSkeleton />}>
-                            <DocumentView
-                              note={selectedNote}
-                              vault={vault}
-                              path={openLocation.path}
-                              settings={settings}
-                              infoTab={ui.infoTab}
-                              onInfoTabChange={(tab: InfoTab) => setUi((current) => ({ ...current, infoTab: tab }))}
-                              onWikiLink={openWikiLink}
-                              onOpenNote={selectNode}
-                              onToggleRightPanel={toggleRightPanel}
-                              onReady={() => markStage('document-editable', { vaultId, documentId: selectedNote.id })}
-                              editorRef={editorRef}
-                              onPasteFiles={pasteFiles}
-                            />
-                          </Suspense>
-                        </DocumentBoundary>
-                      </motion.div>
-                    ) : selectedLocation?.node.kind === 'asset' ? (
-                      <motion.div className="document-transition workspace-content" key={selectedLocation.node.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                        <NoData icon={<FileText size={46} />} title={selectedLocation.node.name} description={`${selectedLocation.node.mediaType} · ${selectedLocation.node.size} 字节`} />
-                      </motion.div>
-                    ) : (
-                      <motion.div className="document-transition workspace-content" key="empty" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}>
-                        <NoData
-                          icon={<Leaf size={48} />}
-                          title={`${vault.name}正在等待新想法`}
-                          description="新建一篇 Markdown 笔记，直接开始记录。"
-                          extra={<Button type="primary" icon={<Plus size={18} />} onClick={() => openDialog('create-note')}>新建笔记</Button>}
-                        />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+                    {(scanning || scanErrors.length > 0) ? (
+                      <div className={`sidebar-scan${scanErrors.length ? ' has-errors' : ''}`} role="status">
+                        {scanning ? <span>正在校验目录…</span> : <span>目录校验发现 {scanErrors.length} 个问题</span>}
+                        {scanErrors.length ? <Tooltip title={scanErrors.join('\n')}><Button type="text" size="small" icon={<AlertTriangle size={14} />} aria-label="查看目录校验问题" onClick={() => showNotice(scanErrors[0], 'error')} /></Tooltip> : null}
+                      </div>
+                    ) : null}
+                  </motion.aside>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+            <div className="document-column">
+              {tabs.length || peers.length ? (
+                <div className="document-tabs-bar">
+                  <DocumentTabs vaultId={vaultId} tabs={tabs} activeId={ui.openDocumentId} onSelect={selectNode} onClose={closeTab} />
+                  {peers.length ? (
+                    <div className="document-presence" aria-label="正在查看这个仓库的其他参与者">
+                      {peerViews.map((peer) => (
+                        <Tooltip key={peer.clientId} title={`${peer.name} 正在查看这篇笔记`}>
+                          <span className="presence-avatar is-here" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
+                        </Tooltip>
+                      ))}
+                      {otherViews.map((peer) => (
+                        <Tooltip key={peer.clientId} title={`${peer.name} 正在查看仓库中的其他笔记`}>
+                          <span className="presence-avatar" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                {switching ? (
-                  <div className="switch-overlay" role="status">
-                    <span className="switch-spinner" />
-                    <span>正在切换仓库，先保存当前内容…</span>
-                  </div>
-                ) : null}
+              ) : null}
+              <div className="document-stage" inert={switching}>
+                <AnimatePresence mode="wait" initial={false}>
+                  {selectedNote && openLocation ? (
+                    <motion.div className="document-transition" key={selectedNote.id} initial={motionInitial(motionDisabled, { opacity: 0, y: 10, scale: 0.99 })} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4, transition: motionTransition(motionDisabled, { duration: 0.12 }) }} transition={motionTransition(motionDisabled, { duration: 0.24, ease: [0.16, 1, 0.3, 1] })}>
+                      <DocumentBoundary key={editorRetry} onRetry={() => setEditorRetry((value) => value + 1)}>
+                        <Suspense fallback={<DocumentSkeleton />}>
+                          <DocumentView
+                            note={selectedNote}
+                            vault={vault}
+                            path={openLocation.path}
+                            settings={settings}
+                            infoTab={ui.infoTab}
+                            onInfoTabChange={(tab: InfoTab) => setUi((current) => ({ ...current, infoTab: tab }))}
+                            onWikiLink={openWikiLink}
+                            onOpenNote={selectNode}
+                            onToggleRightPanel={toggleRightPanel}
+                            onReady={() => markStage('document-editable', { vaultId, documentId: selectedNote.id })}
+                            editorRef={editorRef}
+                            onPasteFiles={pasteFiles}
+                          />
+                        </Suspense>
+                      </DocumentBoundary>
+                    </motion.div>
+                  ) : selectedLocation?.node.kind === 'asset' ? (
+                    <motion.div className="document-transition workspace-content" key={selectedLocation.node.id} initial={motionInitial(motionDisabled, { opacity: 0, y: 10, scale: 0.99 })} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }} transition={motionTransition(motionDisabled, { duration: 0.24, ease: [0.16, 1, 0.3, 1] })}>
+                      <NoData icon={<FileText size={46} />} title={selectedLocation.node.name} description={`${selectedLocation.node.mediaType} · ${selectedLocation.node.size} 字节`} />
+                    </motion.div>
+                  ) : (
+                    <motion.div className="document-transition workspace-content" key="empty" initial={motionInitial(motionDisabled, { opacity: 0, y: 10, scale: 0.99 })} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -4 }} transition={motionTransition(motionDisabled, { duration: 0.24, ease: [0.16, 1, 0.3, 1] })}>
+                      <NoData
+                        icon={<Leaf size={48} />}
+                        title={`${vault.name}正在等待新想法`}
+                        description="新建一篇 Markdown 笔记，直接开始记录。"
+                        extra={<Button type="primary" icon={<Plus size={18} />} onClick={() => openDialog('create-note')}>新建笔记</Button>}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
+              {switching ? (
+                <div className="switch-overlay" role="status">
+                  <span className="switch-spinner" />
+                  <span>正在切换仓库，先保存当前内容…</span>
+                </div>
+              ) : null}
             </div>
           </div>
-        </MotionConfig>
-      </Cursor>
+        </div>
+      </MotionConfig>
       <AppDialog
         open={dialog !== null}
         title={dialog ? dialogTitles[dialog.type] : ''}
@@ -1169,7 +1169,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         footer={dialog?.type === 'trash' ? <Button onClick={() => setDialog(null)}>关闭</Button> : (
           <>
             <Button disabled={dialogBusy} onClick={() => setDialog(null)}>取消</Button>
-            <Button type="primary" danger={dialog?.type === 'delete'} loading={dialogBusy} onClick={() => {
+            <Button type="primary" danger={dialog?.type === 'delete'} disabled={dialogBusy} aria-busy={dialogBusy} icon={dialogBusy ? <Loader2 size={18} className="moni-spinner" aria-hidden /> : undefined} onClick={() => {
               if (dialog?.type === 'delete') {
                 const location = dialog.nodeId ? getNodeLocation(vault, dialog.nodeId) : null;
                 if (!location) return;
@@ -1192,7 +1192,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
               <NoData size="small" variant="simple" icon={<Trash2 size={32} />} title="回收站是空的" description="删除的文件和目录会保留在这里。" />
             ) : trash.map((entry) => (
               <div className="trash-entry" key={entry.id}>
-                <span className="trash-entry-icon">{entry.node.kind === 'folder' ? <Folder size={19} /> : <FileText size={19} />}</span>
+                <span className="trash-entry-icon">{entry.node.kind === 'folder' ? <Folder size={18} /> : <FileText size={18} />}</span>
                 <div><strong>{entry.node.name}</strong><span>{entry.originalPath} · {dayjs(entry.deletedAt).format('MM-DD HH:mm')}</span></div>
                 <Button size="small" onClick={() => void restoreTrash(entry.id).catch((error: unknown) => setDialogError(failureMessage(error)))}>恢复</Button>
               </div>

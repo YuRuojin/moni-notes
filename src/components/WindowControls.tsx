@@ -22,17 +22,17 @@ export function WindowControls() {
 
   return (
     <div className="window-controls" aria-label="窗口控制">
-      <Button type="text" size="small" className="window-control" icon={<Minus size={17} />} aria-label="最小化窗口" title="最小化" onClick={() => void getCurrentWindow().minimize()} />
+      <Button type="text" size="small" className="window-control" icon={<Minus size={16} />} aria-label="最小化窗口" title="最小化" onClick={() => void getCurrentWindow().minimize()} />
       <Button
         type="text"
         size="small"
         className="window-control"
-        icon={maximized ? <Copy size={15} /> : <Square size={15} />}
+        icon={maximized ? <Copy size={16} /> : <Square size={16} />}
         aria-label={maximized ? '还原窗口' : '最大化窗口'}
         title={maximized ? '还原' : '最大化'}
         onClick={() => void getCurrentWindow().toggleMaximize()}
       />
-      <Button type="text" size="small" className="window-control" icon={<X size={17} />} aria-label="关闭窗口" title="关闭" onClick={() => void getCurrentWindow().close()} />
+      <Button type="text" size="small" className="window-control" icon={<X size={16} />} aria-label="关闭窗口" title="关闭" onClick={() => void getCurrentWindow().close()} />
     </div>
   );
 }

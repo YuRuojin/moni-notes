@@ -77,7 +77,7 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
               onClear={() => setFilter('')}
-              prefix={<Search size={17} />}
+              prefix={<Search size={16} />}
               placeholder="按名称或路径筛选"
               aria-label="按名称或路径筛选仓库"
               allowClear
@@ -124,10 +124,10 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
                   </span>
                   <span className="manage-actions">
                     {available && !isCurrent ? (
-                      <Button type="text" size="small" icon={<ExternalLink size={15} />} aria-label={`在新窗口打开 ${record.name}`} title="在新窗口打开" disabled={switching} onClick={(event) => { event.stopPropagation(); void onNewWindow(record.id); }} />
+                      <Button type="text" size="small" icon={<ExternalLink size={16} />} aria-label={`在新窗口打开 ${record.name}`} title="在新窗口打开" disabled={switching} onClick={(event) => { event.stopPropagation(); void onNewWindow(record.id); }} />
                     ) : null}
                     {record.availability === 'missing' ? (
-                      <Button size="small" icon={<MapPin size={15} />} disabled={switching} onClick={(event) => { event.stopPropagation(); void onRelocate(record); }}>重新定位</Button>
+                      <Button size="small" icon={<MapPin size={16} />} disabled={switching} onClick={(event) => { event.stopPropagation(); void onRelocate(record); }}>重新定位</Button>
                     ) : null}
                   </span>
                 </div>

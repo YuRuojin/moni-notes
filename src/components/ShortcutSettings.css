@@ -19,8 +19,8 @@
 .shortcut-fixed-panel {
   padding: 12px 14px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 14px;
-  background: var(--animal-bg-layout, #f7f7f2);
+  border-radius: var(--moni-radius-md);
+  background: var(--animal-bg-color-secondary);
 }
 
 .shortcut-fixed-panel > div {
@@ -41,8 +41,8 @@
 .shortcut-fixed-panel kbd {
   padding: 2px 6px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 6px;
-  background: var(--animal-bg-container, #fff);
+  border-radius: var(--moni-radius-xs);
+  background: var(--animal-bg-color);
   color: var(--animal-text-color);
   font-family: inherit;
 }
@@ -50,7 +50,7 @@
 .shortcut-command-list {
   overflow: hidden;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 14px;
+  border-radius: var(--moni-radius-md);
 }
 
 .shortcut-command-row {
@@ -98,18 +98,23 @@
   min-height: 32px;
   padding: 5px 9px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 9px;
-  background: var(--animal-bg-container, #fff);
+  border-radius: var(--moni-radius-sm);
+  background: var(--animal-bg-color);
   color: var(--animal-text-color);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), border-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
 }
 
 .shortcut-binding:hover,
 .shortcut-binding:focus-visible {
   outline: 2px solid var(--animal-primary-color);
   outline-offset: 1px;
+}
+
+.shortcut-binding:active {
+  transform: scale(0.96);
 }
 
 .shortcut-binding.is-recording {
@@ -121,9 +126,9 @@
 .shortcut-error,
 .shortcut-conflict {
   padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--animal-danger-color-bg, #fff0ed);
-  color: var(--animal-danger-color, #b7483e);
+  border-radius: var(--moni-radius-sm);
+  background: var(--animal-error-color-bg);
+  color: var(--animal-error-color-active);
 }
 
 .shortcut-conflict p {

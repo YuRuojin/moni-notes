@@ -9,6 +9,8 @@ import { openDocument, subscribeToDocumentUpdates } from '../lib/documentStore';
 import { failureMessage, vaultApi } from '../lib/vaultApi';
 import type { DocumentAnalysis, LinkInfo } from '../lib/analysisTypes';
 import type { Backlink, InfoTab, NoteNode, Vault } from '../types';
+import { useApp } from '../app/AppContext';
+import { motionInitial } from '../app/motion';
 import './RightPanel.css';
 
 interface RightPanelProps {
@@ -27,6 +29,7 @@ interface RightPanelProps {
 const emptyAnalysis: DocumentAnalysis = { headings: [], links: [] };
 
 export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReveal, onWikiLink, onOpenNote, onClose }: RightPanelProps) {
+  const { motionDisabled } = useApp();
   const [analysis, setAnalysis] = useState<DocumentAnalysis>(emptyAnalysis);
   const [backlinks, setBacklinks] = useState<Backlink[]>([]);
   // 正文或其他笔记读取失败时在面板中显示原因
@@ -155,9 +158,9 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
   );
 
   const tabItems: { key: InfoTab; label: string; count: number; icon: ReactNode; content: ReactNode }[] = [
-    { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <List size={15} />, content: outline },
-    { key: 'info', label: '链接', count: analysis.links.length, icon: <Link2 size={15} />, content: outgoing },
-    { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <Share2 size={15} />, content: incoming },
+    { key: 'outline', label: '小标题', count: analysis.headings.length, icon: <List size={16} />, content: outline },
+    { key: 'info', label: '链接', count: analysis.links.length, icon: <Link2 size={16} />, content: outgoing },
+    { key: 'backlinks', label: '反向链接', count: backlinks.length, icon: <Share2 size={16} />, content: incoming },
   ];
   const activeTab = tabItems.find((item) => item.key === tab) ?? tabItems[0];
 
@@ -165,13 +168,13 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
     <motion.aside
       className="right-panel"
       aria-label="笔记信息"
-      initial={{ opacity: 0, x: 18 }}
+      initial={motionInitial(motionDisabled, { opacity: 0, x: 18 })}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 12 }}
     >
       <div className="right-panel-header">
         <strong>笔记信息</strong>
-        <Tooltip title="收起笔记信息" placement="bottom"><Button type="text" size="small" icon={<PanelRight size={18} />} aria-label="收起笔记信息" onClick={onClose} /></Tooltip>
+        <Tooltip title="收起笔记信息" placement="bottom"><Button type="text" size="small" className="right-panel-close" icon={<PanelRight size={16} />} aria-label="收起笔记信息" onClick={onClose} /></Tooltip>
       </div>
       <div className="right-panel-tabs">
         <div className="right-panel-tablist" role="tablist" aria-label="笔记信息分类">
@@ -210,7 +213,7 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
             id={`${tabPrefix}-panel-${activeTab.key}`}
             role="tabpanel"
             aria-labelledby={`${tabPrefix}-tab-${activeTab.key}`}
-            initial={{ opacity: 0, y: 4 }}
+            initial={motionInitial(motionDisabled, { opacity: 0, y: 4 })}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -3 }}
           >

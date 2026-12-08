@@ -88,13 +88,14 @@ input {
   gap: 5px;
 }
 
-.topbar-actions button {
+/* 顶栏右侧的图标按钮；同步状态胶囊是自己的样式，不参与这里的尺寸 */
+.topbar-actions button[class*='animal-btn-'] {
   width: 38px;
   height: 38px;
   padding: 0;
 }
 
-.topbar-actions button[aria-pressed='true'] {
+.topbar-actions button[class*='animal-btn-'][aria-pressed='true'] {
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
 }
@@ -109,7 +110,7 @@ input {
 }
 
 .window-controls button {
-  width: 42px;
+  width: 40px;
   height: 40px;
   padding: 0;
 }
@@ -152,7 +153,7 @@ html[data-pattern='off'] .app-shell {
   min-height: 0;
   overflow: hidden;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 24px;
+  border-radius: var(--moni-radius-lg);
   background: var(--animal-bg-color);
 }
 
@@ -166,13 +167,13 @@ html[data-pattern='off'] .app-shell {
   gap: 8px;
   padding: 8px 5px;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 22px;
+  border-radius: var(--moni-radius-lg);
   background: var(--animal-bg-color);
 }
 
 .quick-rail button {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   padding: 0;
 }
 
@@ -195,11 +196,11 @@ html[data-pattern='off'] .app-shell {
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 var(--moni-radius-lg) var(--moni-radius-lg);
 }
 
 .file-tree-area .file-tree {
-  border-radius: 0 0 22px 22px;
+  border-radius: 0 0 var(--moni-radius-lg) var(--moni-radius-lg);
 }
 
 .file-tree.is-drop-target {
@@ -246,8 +247,8 @@ html[data-pattern='off'] .app-shell {
   z-index: 100;
   width: 176px;
   padding: 12px;
-  border: 1px solid var(--moni-panel-border);
-  border-radius: 18px;
+  border: 2px solid var(--moni-panel-border);
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color);
   box-shadow: var(--animal-shadow-lg);
 }
@@ -264,18 +265,24 @@ html[data-pattern='off'] .app-shell {
   gap: 8px;
   min-height: 34px;
   padding: 6px 9px;
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   color: var(--animal-text-color);
   font-size: 12px;
   cursor: pointer;
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .tree-sort-option:hover,
 .tree-sort-option:focus-visible,
 .tree-sort-option.is-active {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
   color: var(--animal-primary-color-active);
+}
+
+.tree-sort-option:hover,
+.tree-sort-option:focus-visible {
+  transform: translateX(2px);
 }
 
 .tree-sort-option:focus-visible {
@@ -284,8 +291,8 @@ html[data-pattern='off'] .app-shell {
 }
 
 .tree-sort-placeholder {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .file-tree {
@@ -310,16 +317,16 @@ html[data-pattern='off'] .app-shell {
   height: 40px;
   padding-right: 5px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   cursor: pointer;
-  transition: background-color var(--animal-motion-duration-base) var(--animal-motion-ease), color var(--animal-motion-duration-base) var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out);
   user-select: none;
 }
 
 .tree-row:hover,
 .tree-row:focus-visible {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
 }
 
 .tree-row:focus-visible {
@@ -363,9 +370,9 @@ html[data-pattern='off'] .app-shell {
 
 .tree-more {
   flex-shrink: 0;
-  width: 27px;
-  min-width: 27px;
-  height: 27px;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
   opacity: 0;
 }
@@ -391,7 +398,7 @@ html[data-pattern='off'] .app-shell {
   min-height: 0;
   overflow: hidden;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 24px;
+  border-radius: var(--moni-radius-lg);
   background: var(--animal-bg-color);
 }
 
@@ -400,16 +407,18 @@ html[data-pattern='off'] .app-shell {
   height: 100%;
 }
 
+/* 文档区域的横向内边距：标题、工具条、正文与状态栏共用同一个取值，窄屏时由媒体查询收窄 */
 .editor-pane {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
+  --moni-inset: 38px;
 }
 
 .document-header {
-  padding: 22px 38px 18px;
+  padding: 22px var(--moni-inset) 18px;
   border-bottom: 1px solid var(--animal-border-color-light);
   background: var(--moni-header);
 }
@@ -474,7 +483,7 @@ html[data-pattern='off'] .app-shell {
   flex-shrink: 0;
   width: 43px;
   height: 43px;
-  border-radius: 15px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
 }
@@ -484,22 +493,16 @@ html[data-pattern='off'] .app-shell {
   gap: 10px;
 }
 
-.document-actions span[class*='animal-tag'] {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
 .editor-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 8px;
   min-height: 50px;
-  margin: 14px 28px 6px;
+  margin: 14px var(--moni-inset) 6px;
   padding: 7px 10px;
-  border: 1.5px solid var(--moni-panel-border);
-  border-radius: 18px;
+  border: 2px solid var(--moni-panel-border);
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color);
 }
 
@@ -540,7 +543,7 @@ html[data-pattern='off'] .app-shell {
   height: 100%;
   min-width: 0;
   margin: 0 auto;
-  padding: 0 48px;
+  padding: 0 var(--moni-inset);
   grid-column: 1;
 }
 
@@ -558,7 +561,7 @@ html[data-pattern='off'] .app-shell {
   justify-content: space-between;
   flex-shrink: 0;
   min-height: 34px;
-  padding: 0 32px;
+  padding: 0 var(--moni-inset);
   border-top: 1px solid var(--animal-border-color-light);
   background: var(--moni-footer);
   color: var(--animal-text-color-secondary);
@@ -617,7 +620,7 @@ html[data-pattern='off'] .app-shell {
 
 .cm-md-highlight {
   padding: 1px 3px;
-  border-radius: 6px;
+  border-radius: var(--moni-radius-xs);
   background: var(--animal-warning-color-bg);
   color: var(--animal-text-color);
 }
@@ -652,7 +655,7 @@ html[data-pattern='off'] .app-shell {
   margin: 1px 2px;
   padding: 1px 8px;
   border: 1px solid color-mix(in srgb, var(--animal-primary-color) 24%, transparent);
-  border-radius: 999px;
+  border-radius: var(--moni-radius-pill);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-size: 0.85em;
@@ -672,7 +675,7 @@ html[data-pattern='off'] .app-shell {
   padding: 2px 7px;
   border: 1px solid var(--animal-border-color);
   border-bottom-width: 3px;
-  border-radius: 7px;
+  border-radius: var(--moni-radius-xs);
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color);
   font-family: 'SFMono-Regular', Consolas, monospace;
@@ -703,7 +706,7 @@ html[data-pattern='off'] .app-shell {
 
 .cm-md-inline-code {
   padding: 2px 6px;
-  border-radius: 8px;
+  border-radius: var(--moni-radius-xs);
   background: var(--animal-bg-color-secondary);
   color: var(--animal-primary-color-active);
   font-size: 0.88em;
@@ -724,7 +727,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-code-info {
   float: right;
   padding: 1px 8px;
-  border-radius: 999px;
+  border-radius: var(--moni-radius-pill);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-family: 'SFMono-Regular', Consolas, monospace;
@@ -747,7 +750,7 @@ html[data-pattern='off'] .app-shell {
   padding: 18px;
   overflow-x: auto;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
   background: color-mix(in srgb, var(--animal-primary-color) 4%, var(--animal-bg-color));
   text-align: center;
 }
@@ -776,7 +779,7 @@ html[data-pattern='off'] .app-shell {
   padding: 18px;
   overflow: auto;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color);
 }
 
@@ -801,7 +804,7 @@ html[data-pattern='off'] .app-shell {
 
 .cm-md-wikilink {
   padding: 2px 5px;
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   cursor: pointer;
@@ -821,17 +824,10 @@ html[data-pattern='off'] .app-shell {
   font-style: italic;
 }
 
-.cm-md-callout-note,
-.cm-md-callout-tip {
-  border-left-color: var(--animal-primary-color);
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-text-color);
-  font-style: normal;
-}
-
 .cm-md-callout {
   padding-right: 14px;
   border-left-width: 4px;
+  color: var(--animal-text-color);
   font-style: normal;
 }
 
@@ -848,8 +844,8 @@ html[data-pattern='off'] .app-shell {
 .cm-md-callout-tip,
 .cm-md-callout-hint,
 .cm-md-callout-important {
-  border-left-color: #58a6a0;
-  background: color-mix(in srgb, #58a6a0 12%, var(--animal-bg-color));
+  border-left-color: var(--moni-info-color);
+  background: var(--moni-info-color-bg);
 }
 
 .cm-md-callout-success,
@@ -863,8 +859,8 @@ html[data-pattern='off'] .app-shell {
 .cm-md-callout-help,
 .cm-md-callout-faq,
 .cm-md-callout-example {
-  border-left-color: #9a7bc1;
-  background: color-mix(in srgb, #9a7bc1 12%, var(--animal-bg-color));
+  border-left-color: var(--moni-note-color);
+  background: var(--moni-note-color-bg);
 }
 
 .cm-md-callout-warning,
@@ -904,17 +900,64 @@ html[data-pattern='off'] .app-shell {
   font-weight: 800;
 }
 
+/* 提示块图标：扁平图标居中显示，颜色跟随所在提示块的语义色 */
 .cm-md-callout-icon {
   display: inline-flex;
   width: 22px;
   height: 22px;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 9%, transparent);
+  border-radius: var(--moni-radius-xs);
+  background: color-mix(in srgb, currentColor 12%, transparent);
   color: var(--animal-primary-color-active);
-  font-size: 14px;
-  font-weight: 900;
+}
+
+.cm-md-callout-tone-abstract .cm-md-callout-icon,
+.cm-md-callout-tone-summary .cm-md-callout-icon,
+.cm-md-callout-tone-tldr .cm-md-callout-icon,
+.cm-md-callout-tone-tip .cm-md-callout-icon,
+.cm-md-callout-tone-hint .cm-md-callout-icon,
+.cm-md-callout-tone-important .cm-md-callout-icon {
+  color: var(--moni-info-color);
+}
+
+.cm-md-callout-tone-success .cm-md-callout-icon,
+.cm-md-callout-tone-check .cm-md-callout-icon,
+.cm-md-callout-tone-done .cm-md-callout-icon {
+  color: var(--animal-success-color-active);
+}
+
+.cm-md-callout-tone-question .cm-md-callout-icon,
+.cm-md-callout-tone-help .cm-md-callout-icon,
+.cm-md-callout-tone-faq .cm-md-callout-icon,
+.cm-md-callout-tone-example .cm-md-callout-icon {
+  color: var(--moni-note-color);
+}
+
+.cm-md-callout-tone-warning .cm-md-callout-icon,
+.cm-md-callout-tone-caution .cm-md-callout-icon,
+.cm-md-callout-tone-attention .cm-md-callout-icon {
+  color: var(--animal-warning-color-active);
+}
+
+.cm-md-callout-tone-failure .cm-md-callout-icon,
+.cm-md-callout-tone-fail .cm-md-callout-icon,
+.cm-md-callout-tone-missing .cm-md-callout-icon,
+.cm-md-callout-tone-danger .cm-md-callout-icon,
+.cm-md-callout-tone-error .cm-md-callout-icon,
+.cm-md-callout-tone-bug .cm-md-callout-icon {
+  color: var(--animal-error-color-active);
+}
+
+.cm-md-callout-tone-quote .cm-md-callout-icon,
+.cm-md-callout-tone-cite .cm-md-callout-icon {
+  color: var(--animal-text-color-secondary);
+}
+
+.cm-md-callout-icon svg {
+  display: block;
+  width: 15px;
+  height: 15px;
 }
 
 .cm-md-callout-toggle {
@@ -925,10 +968,11 @@ html[data-pattern='off'] .app-shell {
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--moni-radius-xs);
   background: transparent;
   color: var(--animal-text-color-secondary);
   cursor: pointer;
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .cm-md-callout-toggle:hover,
@@ -946,11 +990,11 @@ html[data-pattern='off'] .app-shell {
   height: 20px;
   margin-right: 9px;
   border: 2px solid var(--animal-primary-color);
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   color: var(--animal-bg-color);
   vertical-align: middle;
   cursor: pointer;
-  transition: background-color 0.15s var(--animal-motion-ease), transform 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
 }
 
 .cm-md-task:hover {
@@ -1009,7 +1053,7 @@ html[data-pattern='off'] .app-shell {
   width: 100%;
   overflow: hidden;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
   border-spacing: 0;
   background: var(--animal-bg-color);
   font-size: 14px;
@@ -1038,7 +1082,7 @@ html[data-pattern='off'] .app-shell {
 
 .cm-md-table code {
   padding: 1px 4px;
-  border-radius: 5px;
+  border-radius: var(--moni-radius-xs);
   background: var(--animal-bg-color-secondary);
   font-family: 'SFMono-Regular', Consolas, monospace;
   font-size: 0.88em;
@@ -1086,7 +1130,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-image img {
   display: block;
   max-width: 100%;
-  border-radius: 20px;
+  border-radius: var(--moni-radius-lg);
 }
 
 .cm-md-image-placeholder {
@@ -1095,7 +1139,7 @@ html[data-pattern='off'] .app-shell {
   gap: 8px;
   padding: 12px 16px;
   border: 1px dashed var(--animal-border-color);
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   color: var(--animal-text-color-secondary);
 }
 
@@ -1103,7 +1147,7 @@ html[data-pattern='off'] .app-shell {
   margin: 14px 0 20px;
   padding: 16px 20px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   background: color-mix(in srgb, var(--animal-primary-color) 4%, var(--animal-bg-color));
 }
 
@@ -1130,7 +1174,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-toc button {
   padding: 3px 7px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--moni-radius-xs);
   background: transparent;
   color: var(--animal-primary-color-active);
   cursor: pointer;
@@ -1148,7 +1192,7 @@ html[data-pattern='off'] .app-shell {
   margin: 0 2px;
   padding: 0 3px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--moni-radius-xs);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-size: 0.75em;
@@ -1164,7 +1208,7 @@ html[data-pattern='off'] .app-shell {
   gap: 10px;
   margin: 6px 0;
   padding: 9px 13px;
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color-secondary);
   font-size: 0.9em;
@@ -1183,7 +1227,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-footnote-definition button {
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--moni-radius-xs);
   background: transparent;
   color: var(--animal-primary-color-active);
   cursor: pointer;
@@ -1198,7 +1242,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-html-block {
   margin: 14px 0;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
 }
 
 .cm-md-html-block audio,
@@ -1207,7 +1251,7 @@ html[data-pattern='off'] .app-shell {
   display: block;
   max-width: 100%;
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
 }
 
 .cm-md-html-block audio {
@@ -1242,14 +1286,15 @@ html[data-pattern='off'] .app-shell {
   height: 80px;
   padding: 9px 11px;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   cursor: pointer;
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .search-result:hover,
 .search-result:focus-visible {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
 }
 
 .search-result:focus-visible {
@@ -1409,17 +1454,17 @@ html[data-pattern='off'] .app-shell {
     gap: 0;
   }
 
+  .editor-pane {
+    --moni-inset: 24px;
+  }
+
   .editor-toolbar {
     gap: 4px;
-    margin: 10px 16px 6px;
+    margin: 10px var(--moni-inset) 6px;
   }
 
   .toolbar-group {
     gap: 0;
-  }
-
-  .editor-page-inner {
-    padding: 0 34px;
   }
 }
 
@@ -1428,6 +1473,10 @@ html[data-pattern='off'] .app-shell {
     gap: 12px;
     height: 66px;
     padding: 0 14px;
+  }
+
+  .editor-pane {
+    --moni-inset: 16px;
   }
 
   .topbar-actions {
@@ -1439,7 +1488,7 @@ html[data-pattern='off'] .app-shell {
     display: none;
   }
 
-  .topbar-actions button {
+  .topbar-actions button[class*='animal-btn-'] {
     width: 42px;
     height: 42px;
     padding: 0;
@@ -1502,7 +1551,7 @@ html[data-pattern='off'] .app-shell {
   }
 
   .document-header {
-    padding: 16px 20px 12px;
+    padding: 16px var(--moni-inset) 12px;
   }
 
   .document-title-group h1 {
@@ -1519,21 +1568,13 @@ html[data-pattern='off'] .app-shell {
   }
 
   .editor-toolbar {
-    margin: 0 12px;
+    margin: 0 var(--moni-inset);
     overflow-x: auto;
     scrollbar-width: none;
   }
 
   .toolbar-group {
     flex-shrink: 0;
-  }
-
-  .editor-page-inner {
-    padding: 0 22px;
-  }
-
-  .editor-statusbar {
-    padding: 0 16px;
   }
 
   .editor-statusbar span:last-child {
@@ -1545,8 +1586,8 @@ html[data-pattern='off'] .app-shell {
 }
 
 @media (max-width: 480px) {
-  .document-actions span[class*='animal-tag'] {
-    display: none;
+  .editor-pane {
+    --moni-inset: 12px;
   }
 
   .document-title-row {
@@ -1556,24 +1597,28 @@ html[data-pattern='off'] .app-shell {
   .document-title-group {
     gap: 8px;
   }
-
-  .editor-page-inner {
-    padding: 0 17px;
-  }
 }
 
+/* 减弱动态效果：系统设置要求减少，或应用内选择“减少动态效果”、打开低负载模式。
+   动画时长压到 0：时长大于 0 的动画在第一帧停在起始关键帧，对话框与下拉菜单会先以缩小、偏移的状态出现一帧；
+   时长为 0 时元素直接呈现最终状态，animationend 事件照常触发，依赖动画结束回调的组件库逻辑不会卡住。
+   过渡压到 0.01 毫秒并清零延迟：过渡从旧值开始，不存在界面从未出现过的状态。
+   这里必须用 !important：动画由高特异度选择器的 animation 简写声明时，简写会重设时长、循环次数与延迟。
+   系统偏好这一路在根元素标记为 data-motion='full'（应用内选择“完整动效”）时不生效，应用设置优先于系统偏好。 */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  html:not([data-motion='full']),
+  html:not([data-motion='full']) *,
+  html:not([data-motion='full']) *::before,
+  html:not([data-motion='full']) *::after {
     scroll-behavior: auto;
-    animation-duration: 0.01ms;
-    animation-iteration-count: 1;
-    transition-duration: 0.01ms;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
   }
 }
 
-/* 应用内选择“减少动态效果”或低负载模式时，与系统的减少动态效果设置行为一致 */
 html[data-motion='reduced'] {
   scroll-behavior: auto;
 }
@@ -1582,7 +1627,30 @@ html[data-motion='reduced'] *,
 html[data-motion='reduced'] *::before,
 html[data-motion='reduced'] *::after {
   scroll-behavior: auto;
-  animation-duration: 0.01ms;
-  animation-iteration-count: 1;
-  transition-duration: 0.01ms;
+  animation-duration: 0s !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
+}
+
+/* 共用动效：加载图标旋转与选中项回弹，只驱动 transform 与 opacity */
+.moni-spinner {
+  flex-shrink: 0;
+  animation: moni-spin 0.8s linear infinite;
+}
+
+@keyframes moni-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes moni-tab-pop {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: none;
+  }
 }

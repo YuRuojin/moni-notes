@@ -18,6 +18,8 @@ import {
   Plus,
 } from 'lucide-react';
 import { containsNode } from '../lib/workspace';
+import { useApp } from '../app/AppContext';
+import { motionInitial } from '../app/motion';
 import type { SortMode, TreeNode, Vault } from '../types';
 
 export type TreeAction = 'new-note' | 'new-folder' | 'rename' | 'copy' | 'delete';
@@ -92,6 +94,7 @@ export function FileTree(props: FileTreeProps) {
     vault, expandedIds, selectedId, sortMode, autoReveal, showAllFiles, compact, scrollTop, revealToken,
     onScrollTopChange, onSortModeChange, onToggleAutoReveal, onExpandAll, onCollapseAll, onToggle, onActivate, onSelect, onAction, onMove, onError,
   } = props;
+  const { motionDisabled } = useApp();
   const containerRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);
   const [viewport, setViewport] = useState({ top: scrollTop, height: 600 });
@@ -216,13 +219,13 @@ export function FileTree(props: FileTreeProps) {
   return (
     <div className="file-tree-shell" data-menu-context="tree-blank" data-shortcut-scope="tree" data-vault-id={vault.id} data-root-path={vault.rootPath}>
       <div className="file-tree-toolbar" role="toolbar" aria-label="目录工具">
-        <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={17} />} aria-label="新建笔记" onClick={() => onAction('new-note')} /></Tooltip>
-        <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={17} />} aria-label="新建目录" onClick={() => onAction('new-folder')} /></Tooltip>
+        <Tooltip title="新建笔记" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FilePlus size={16} />} aria-label="新建笔记" onClick={() => onAction('new-note')} /></Tooltip>
+        <Tooltip title="新建目录" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<FolderPlus size={16} />} aria-label="新建目录" onClick={() => onAction('new-folder')} /></Tooltip>
         <div className="tree-sort-wrapper" onClick={(event) => event.stopPropagation()}>
-          <Tooltip title="排序" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<ArrowUpDown size={17} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
+          <Tooltip title="排序" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<ArrowUpDown size={16} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
           <AnimatePresence>
             {sortMenuOpen ? (
-              <motion.div className="tree-sort-menu" initial={{ opacity: 0, scale: 0.96, y: -5 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, y: -3 }}>
+              <motion.div className="tree-sort-menu" initial={motionInitial(motionDisabled, { opacity: 0, scale: 0.96, y: -5 })} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, y: -3 }}>
                 <div className="tree-sort-options" role="menu" aria-label="目录排序方式">
                   {([
                     { label: '手动顺序', value: 'manual' },
@@ -249,7 +252,7 @@ export function FileTree(props: FileTreeProps) {
                         }
                       }}
                     >
-                      {sortMode === option.value ? <Check size={15} /> : <span className="tree-sort-placeholder" />}
+                      {sortMode === option.value ? <Check size={16} /> : <span className="tree-sort-placeholder" />}
                       <span>{option.label}</span>
                     </div>
                   ))}
@@ -259,14 +262,14 @@ export function FileTree(props: FileTreeProps) {
           </AnimatePresence>
         </div>
         <Tooltip title={autoReveal ? '关闭自动定位当前文件' : '自动定位当前文件'} placement="bottom">
-          <Button type="text" size="small" className="file-tool-button" icon={<Crosshair size={17} />} aria-label="自动定位当前文件" aria-pressed={autoReveal} onClick={onToggleAutoReveal} />
+          <Button type="text" size="small" className="file-tool-button" icon={<Crosshair size={16} />} aria-label="自动定位当前文件" aria-pressed={autoReveal} onClick={onToggleAutoReveal} />
         </Tooltip>
         <Tooltip title={everythingExpanded ? '折叠全部目录' : '展开全部目录'} placement="bottom">
           <Button
             type="text"
             size="small"
             className="file-tool-button"
-            icon={everythingExpanded ? <ChevronsUp size={17} /> : <ChevronsDown size={17} />}
+            icon={everythingExpanded ? <ChevronsUp size={16} /> : <ChevronsDown size={16} />}
             aria-label={everythingExpanded ? '折叠全部目录' : '展开全部目录'}
             onClick={everythingExpanded ? onCollapseAll : onExpandAll}
           />
@@ -394,7 +397,7 @@ export function FileTree(props: FileTreeProps) {
                         : row.node.kind === 'note' ? <FileText size={18} /> : <File size={18} />}
                     </span>
                     <span className="tree-node-name">{row.node.name}</span>
-                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={16} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.node)} />
+                    <Button type="text" size="small" className="tree-more" icon={<MoreHorizontal size={14} />} aria-label={`${row.node.name}更多操作`} onClick={(event) => openMenu(event, row.node)} />
                   </div>
                 );
               })}

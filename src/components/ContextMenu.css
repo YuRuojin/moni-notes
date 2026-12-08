@@ -8,10 +8,10 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
-  border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
-  background: var(--animal-bg-container, #fffdf8);
-  box-shadow: 0 14px 42px rgb(57 73 55 / 18%), 0 3px 0 var(--animal-border-color-light);
+  border: 2px solid var(--moni-panel-border);
+  border-radius: var(--moni-radius-md);
+  background: var(--animal-bg-color);
+  box-shadow: var(--animal-shadow-lg);
   transform-origin: top left;
 }
 
@@ -24,18 +24,20 @@
   grid-template-columns: 20px minmax(0, 1fr) auto;
   gap: 8px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--moni-radius-sm);
   background: transparent;
   color: var(--animal-text-color);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .context-menu-item:hover:not(:disabled),
 .context-menu-item:focus-visible {
   outline: none;
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
+  transform: translateX(2px);
 }
 
 .context-menu-item:disabled {
@@ -45,7 +47,7 @@
 }
 
 .context-menu-item.is-danger {
-  color: var(--animal-danger-color, #b7483e);
+  color: var(--animal-error-color-active);
 }
 
 .context-menu-item > span {
@@ -69,7 +71,7 @@
 
 .editor-save-error {
   overflow: hidden;
-  color: var(--animal-danger-color, #b7483e);
+  color: var(--animal-error-color-active);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

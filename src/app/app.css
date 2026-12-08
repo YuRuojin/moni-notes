@@ -13,7 +13,7 @@
 .document-skeleton-title,
 .document-skeleton-toolbar,
 .document-skeleton-line {
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-bg-color-secondary);
   animation: moni-skeleton-pulse 1.2s ease-in-out infinite;
 }
@@ -96,13 +96,13 @@
   height: 44px;
   padding: 4px 10px 4px 5px;
   border: 2px solid transparent;
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
   outline: none;
   background: transparent;
   color: var(--animal-text-color);
   font-family: var(--animal-font-family);
   cursor: pointer;
-  transition: background-color 0.2s var(--animal-motion-ease), border-color 0.2s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), border-color var(--moni-duration-base) var(--moni-ease-out);
 }
 
 .vault-switcher-button:hover,
@@ -121,9 +121,9 @@
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 11px;
+  border-radius: var(--moni-radius-sm);
   overflow: hidden;
-  background: var(--animal-primary-color-bg);
+  /* 图片铺满整个标记，这里不设底色：底色只会在圆角边缘透出一圈浅色痕迹 */
 }
 
 .vault-switcher-mark img {
@@ -145,7 +145,7 @@
 .vault-switcher-chevron {
   flex-shrink: 0;
   color: var(--animal-text-color-secondary);
-  transition: transform 0.2s var(--animal-motion-ease);
+  transition: transform var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .vault-switcher-button.is-open .vault-switcher-chevron {
@@ -160,7 +160,7 @@
   height: 30px;
   padding: 0 12px;
   border: none;
-  border-radius: 50px;
+  border-radius: var(--moni-radius-pill);
   outline: none;
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color-secondary);
@@ -169,7 +169,11 @@
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 0.2s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
+}
+
+.sync-chip:active {
+  transform: scale(0.95);
 }
 
 .sync-chip:focus-visible {
@@ -242,11 +246,11 @@
   max-height: min(660px, calc(100dvh - 84px));
   padding: 12px;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 22px;
+  border-radius: var(--moni-radius-lg);
   outline: none;
   background: var(--animal-bg-color);
   box-shadow: var(--animal-shadow-lg);
-  animation: moni-pop-in 0.16s var(--animal-motion-ease);
+  animation: moni-pop-in var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .vault-switcher-filter {
@@ -270,15 +274,16 @@
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   cursor: pointer;
-  transition: background-color 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .vault-switcher-row:hover,
 .vault-switcher-row:focus-visible {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
+  transform: translateX(2px);
 }
 
 .vault-switcher-row:focus-visible {
@@ -321,7 +326,7 @@
 @keyframes moni-pop-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-6px) scale(0.95);
   }
   to {
     opacity: 1;
@@ -338,7 +343,7 @@
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
 }
@@ -382,7 +387,7 @@
   display: inline-block;
   margin-left: 8px;
   padding: 1px 8px;
-  border-radius: 50px;
+  border-radius: var(--moni-radius-pill);
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-size: 11px;
@@ -428,7 +433,7 @@
   gap: 14px;
   padding: 12px 14px;
   border: 1px solid var(--moni-panel-border);
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color-secondary);
 }
 
@@ -492,7 +497,7 @@ html[data-pattern='off'] .launcher-shell {
   width: min(760px, 100%);
   padding: 34px 34px 26px;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 30px;
+  border-radius: var(--moni-radius-xl);
   background: var(--animal-bg-color);
   box-shadow: var(--animal-shadow-lg);
 }
@@ -510,12 +515,12 @@ html[data-pattern='off'] .launcher-shell {
   display: block;
   width: 88px;
   height: 88px;
+  /* 描边由边框绘制：边框跟随圆角，四个角的粗细与直边一致 */
   border: 3px solid var(--animal-bg-color-secondary);
-  border-radius: 26px;
+  border-radius: var(--moni-radius-xl);
   overflow: hidden;
-  background: var(--animal-primary-color-bg);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--animal-primary-color) 32%, transparent);
-  animation: moni-rise-in 0.35s var(--animal-motion-ease);
+  animation: moni-rise-in var(--moni-duration-slow) var(--moni-ease-spring);
 }
 
 .launcher-mark img {
@@ -548,7 +553,7 @@ html[data-pattern='off'] .launcher-shell {
 @keyframes moni-rise-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -564,7 +569,7 @@ html[data-pattern='off'] .launcher-shell {
   margin-bottom: 18px;
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--animal-warning-color) 45%, transparent);
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-warning-color-bg);
 }
 
@@ -636,16 +641,20 @@ html[data-pattern='off'] .launcher-shell {
   gap: 12px;
   padding: 10px 12px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   outline: none;
   cursor: pointer;
-  transition: background-color 0.15s var(--animal-motion-ease), border-color 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), border-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
+  /* 列表条目错峰入场，序号由界面给出 */
+  animation: moni-rise-in var(--moni-duration-slow) var(--moni-ease-out) both;
+  animation-delay: calc(var(--moni-stagger, 0) * 45ms);
 }
 
 .launcher-vault:hover,
 .launcher-vault:focus-visible {
   border-color: var(--animal-primary-color);
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
+  transform: translateX(2px);
 }
 
 .launcher-vault:focus-visible {
@@ -687,7 +696,7 @@ html[data-pattern='off'] .launcher-shell {
   margin-bottom: 8px;
   padding: 0 10px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color);
 }
 
@@ -714,12 +723,12 @@ html[data-pattern='off'] .launcher-shell {
   max-width: 220px;
   height: 32px;
   padding: 0 4px 0 10px;
-  border-radius: 50px;
+  border-radius: var(--moni-radius-pill);
   outline: none;
   color: var(--animal-text-color-secondary);
   cursor: pointer;
   user-select: none;
-  transition: background-color 0.15s var(--animal-motion-ease), color 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .document-tab:hover {
@@ -729,6 +738,7 @@ html[data-pattern='off'] .launcher-shell {
 .document-tab.is-active {
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
+  animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .document-tab:focus-visible {
@@ -813,12 +823,6 @@ html[data-pattern='off'] .launcher-shell {
   animation: moni-spin 0.8s linear infinite;
 }
 
-@keyframes moni-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* 侧栏底部的非模态提示 */
 
 .sidebar-notice,
@@ -865,7 +869,7 @@ html[data-pattern='off'] .launcher-shell {
   gap: 10px;
   padding: 14px 16px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
 }
 
 .migration-row[data-status='running'] {
@@ -889,7 +893,7 @@ html[data-pattern='off'] .launcher-shell {
   align-items: center;
   gap: 5px;
   padding: 3px 10px;
-  border-radius: 50px;
+  border-radius: var(--moni-radius-pill);
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color-secondary);
   font-size: 12px;

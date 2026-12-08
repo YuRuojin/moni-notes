@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Input, NoData, Switch } from 'animal-island-ui';
 import { open as selectDirectory } from '@tauri-apps/plugin-dialog';
-import { Copy, ExternalLink, FolderOpen, Leaf, MapPin, Users, X } from 'lucide-react';
+import { Copy, ExternalLink, FolderOpen, Leaf, Loader2, MapPin, Users, X } from 'lucide-react';
 import { AppDialog } from '../components/AppDialog';
 import { showNotice } from '../lib/notify';
 import { failureMessage, vaultApi } from '../lib/vaultApi';
@@ -53,7 +53,7 @@ function ParentPicker({ value, onChange, disabled }: { value: string; onChange: 
     <Button
       className="vault-path-button"
       disabled={disabled}
-      icon={<FolderOpen size={17} />}
+      icon={<FolderOpen size={16} />}
       onClick={() => {
         void pickDirectory('选择仓库所在的父目录')
           .then((picked) => {
@@ -90,14 +90,14 @@ export function CreateVaultDialog({ open, busy, error, onClose, onSubmit }: {
     <AppDialog
       open={open}
       title="新建仓库"
-      description="在选定的位置创建仓库目录与 .moni 内部状态，目标目录必须不存在或为空。"
+      description="在选定的位置创建仓库目录与 .moninote 内部状态，目标目录必须不存在或为空。"
       onClose={() => {
         if (!busy) onClose();
       }}
       footer={(
         <>
           <Button disabled={busy} onClick={onClose}>取消</Button>
-          <Button type="primary" loading={busy} disabled={!ready} onClick={() => void onSubmit(parent, name.trim(), guide)}>创建并打开</Button>
+          <Button type="primary" disabled={busy || !ready} aria-busy={busy} icon={busy ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void onSubmit(parent, name.trim(), guide)}>创建并打开</Button>
         </>
       )}
     >
@@ -143,14 +143,14 @@ export function ConfirmInitializeDialog({ inspection, busy, error, onClose, onCo
     <AppDialog
       open={inspection !== null}
       title="初始化为仓库"
-      description="只为这个文件夹添加 .moni 内部状态，已有的 Markdown 与附件保持原内容，也不会写入新手指南。"
+      description="只为这个文件夹添加 .moninote 内部状态，已有的 Markdown 与附件保持原内容，也不会写入新手指南。"
       onClose={() => {
         if (!busy) onClose();
       }}
       footer={(
         <>
           <Button disabled={busy} onClick={onClose}>取消</Button>
-          <Button type="primary" loading={busy} onClick={() => void onConfirm()}>初始化并打开</Button>
+          <Button type="primary" disabled={busy} aria-busy={busy} icon={busy ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void onConfirm()}>初始化并打开</Button>
         </>
       )}
     >
@@ -190,7 +190,7 @@ export function CopyVaultDialog({ source, busy, error, onClose, onSubmit }: {
       footer={(
         <>
           <Button disabled={busy} onClick={onClose}>取消</Button>
-          <Button type="primary" loading={busy} disabled={!ready} onClick={() => void onSubmit(parent, name.trim())}>创建副本</Button>
+          <Button type="primary" disabled={busy || !ready} aria-busy={busy} icon={busy ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void onSubmit(parent, name.trim())}>创建副本</Button>
         </>
       )}
     >
@@ -240,16 +240,16 @@ function ManageRow({ record, isOpen, onOpenInWindow, onRelocate, onCopy, onRemov
         {available ? null : <span className="manage-issue">{availabilityLabel(record)}</span>}
       </div>
       <div className="manage-actions">
-        {available ? <Button size="small" icon={<ExternalLink size={15} />} onClick={() => onOpenInWindow(record)}>在新窗口打开</Button> : null}
-        {record.availability === 'missing' ? <Button size="small" icon={<MapPin size={15} />} onClick={() => onRelocate(record)}>重新定位</Button> : null}
-        {available ? <Button size="small" icon={<Copy size={15} />} onClick={() => onCopy(record)}>复制</Button> : null}
+        {available ? <Button size="small" icon={<ExternalLink size={16} />} onClick={() => onOpenInWindow(record)}>在新窗口打开</Button> : null}
+        {record.availability === 'missing' ? <Button size="small" icon={<MapPin size={16} />} onClick={() => onRelocate(record)}>重新定位</Button> : null}
+        {available ? <Button size="small" icon={<Copy size={16} />} onClick={() => onCopy(record)}>复制</Button> : null}
         {confirming ? (
           <>
             <Button size="small" onClick={() => setConfirming(false)}>取消</Button>
             <Button size="small" danger onClick={() => onRemove(record)}>确认移除记录</Button>
           </>
         ) : (
-          <Button size="small" icon={<X size={15} />} disabled={isOpen} onClick={() => setConfirming(true)}>移除最近记录</Button>
+          <Button size="small" icon={<X size={16} />} disabled={isOpen} onClick={() => setConfirming(true)}>移除最近记录</Button>
         )}
       </div>
     </div>
@@ -470,7 +470,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
         // 目录本身的检查结果（重复、嵌套、元数据无效）带有具体原因，直接展示
         if (inspection.state === 'invalid') throw new Error(inspection.message ?? '仓库元数据无效。');
         if (inspection.state !== 'valid' || inspection.vaultId !== record.id) {
-          throw new Error(`所选目录不是「${record.name}」移动后的仓库根目录，请选择包含 .moni 的那一层目录。`);
+          throw new Error(`所选目录不是「${record.name}」移动后的仓库根目录，请选择包含 .moninote 的那一层目录。`);
         }
       }, async () => {
         const active = await vaultApi.relocateVault(record.id, target);

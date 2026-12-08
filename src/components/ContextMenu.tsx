@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { commandBus, primaryBinding, type CommandContext, type CommandId } from '../commands/registry';
 import type { AppSettings } from '../settings/model';
+import { useApp } from '../app/AppContext';
+import { motionInitial, motionTransition } from '../app/motion';
 import './ContextMenu.css';
 
 interface MenuState {
@@ -134,6 +136,7 @@ export function ContextMenuProvider({ settings, children }: { settings: AppSetti
   const [menu, setMenu] = useState<MenuState | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const { motionDisabled } = useApp();
 
   const close = useCallback((restoreFocus = true) => {
     setMenu(null);
@@ -230,10 +233,10 @@ export function ContextMenuProvider({ settings, children }: { settings: AppSetti
               role="menu"
               aria-label="上下文操作"
               data-shortcut-scope="menu"
-              initial={{ opacity: 0, scale: 0.97, y: -4 }}
+              initial={motionInitial(motionDisabled, { opacity: 0, scale: 0.92, y: -6 })}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.98, y: -2 }}
-              transition={{ duration: 0.12 }}
+              exit={{ opacity: 0, scale: 0.97, y: -2 }}
+              transition={motionTransition(motionDisabled, { duration: 0.18, ease: [0.34, 1.56, 0.64, 1] })}
               onContextMenu={(event) => event.preventDefault()}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {

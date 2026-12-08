@@ -165,10 +165,10 @@ fn has_path(nodes: &[TreeNode], prefix: &str) -> bool {
 /// 全部仓库进入最近列表，最后使用的仓库成为活动仓库，磁盘文件与仓库身份保持不变。
 fn verify_session_upgrade(run_dir: &Path) -> Result<(), String> {
     let real_root = run_dir.join("升级仓库");
-    fs::create_dir_all(real_root.join(".moni")).map_err(|error| error.to_string())?;
+    fs::create_dir_all(real_root.join(".moninote")).map_err(|error| error.to_string())?;
     fs::write(real_root.join("旧笔记.md"), "# 旧正文").map_err(|error| error.to_string())?;
     atomic_write(
-        &real_root.join(".moni").join("vault.json"),
+        &real_root.join(".moninote").join("vault.json"),
         r#"{"version":1,"id":"vault-a","name":"升级仓库","type":"personal","createdAt":"2026-12-01T00:00:00.000Z"}"#.as_bytes(),
     )
     ?;
@@ -281,7 +281,7 @@ fn verify_session_upgrade(run_dir: &Path) -> Result<(), String> {
         "升级改变了仓库文件",
     )?;
     let manifest: serde_json::Value =
-        crate::storage::read_json(&real_root.join(".moni").join("vault.json"))
+        crate::storage::read_json(&real_root.join(".moninote").join("vault.json"))
             .map_err(|error| error.message)?;
     verify(manifest["id"] == "vault-a", "升级改变了仓库身份")?;
     let reopened = AppState::new(config)?;
@@ -353,10 +353,10 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
         .map_err(|error| error.message)?;
         let root_a = PathBuf::from(&vault_a.vault.root_path);
         let root_b = run_dir.join("设备B").join("知识库");
-        fs::create_dir_all(root_b.join(".moni")).map_err(|error| error.to_string())?;
+        fs::create_dir_all(root_b.join(".moninote")).map_err(|error| error.to_string())?;
         fs::copy(
-            root_a.join(".moni").join("vault.json"),
-            root_b.join(".moni").join("vault.json"),
+            root_a.join(".moninote").join("vault.json"),
+            root_b.join(".moninote").join("vault.json"),
         )
         .map_err(|error| error.to_string())?;
         vault::connection(&root_b).map_err(|error| error.message)?;
@@ -769,16 +769,19 @@ fn verify_onboarding_and_open(run_dir: &Path, state: &Arc<AppState>) -> Result<(
             )
             .map_err(|error| error.message)?
             .is_some(),
-            "新手文档没有进入 .moni 元数据",
+            "新手文档没有进入 .moninote 元数据",
         )?;
     }
     verify(
-        root.join(".moni").join("core.sqlite").is_file(),
-        "新手仓库没有 .moni 元数据",
+        root.join(".moninote").join("core.sqlite").is_file(),
+        "新手仓库没有 .moninote 元数据",
     )?;
 
     let plain = run_dir.join("普通文件夹");
     fs::create_dir_all(plain.join("附件目录")).map_err(|error| error.to_string())?;
+    fs::create_dir_all(plain.join(".obsidian")).map_err(|error| error.to_string())?;
+    fs::write(plain.join(".obsidian").join("workspace.json"), "{}")
+        .map_err(|error| error.to_string())?;
     fs::write(plain.join("已有笔记.md"), "# 已有正文").map_err(|error| error.to_string())?;
     fs::write(plain.join("附件目录").join("图片.txt"), "附件")
         .map_err(|error| error.to_string())?;
@@ -788,12 +791,15 @@ fn verify_onboarding_and_open(run_dir: &Path, state: &Arc<AppState>) -> Result<(
         "vault-needs-confirmation",
         "未经确认就初始化了普通文件夹",
     )?;
-    verify(!plain.join(".moni").exists(), "取消初始化后仍然写入了磁盘")?;
+    verify(
+        !plain.join(".moninote").exists(),
+        "取消初始化后仍然写入了磁盘",
+    )?;
     let opened = vault::open_vault_folder(state, "main", &plain, None, true)
         .map_err(|error| error.message)?;
     verify(
-        plain.join(".moni").join("vault.json").is_file(),
-        "确认后没有初始化 .moni",
+        plain.join(".moninote").join("vault.json").is_file(),
+        "确认后没有初始化 .moninote",
     )?;
     verify(
         fs::read_to_string(plain.join("已有笔记.md")).map_err(|error| error.to_string())?
@@ -815,6 +821,14 @@ fn verify_onboarding_and_open(run_dir: &Path, state: &Arc<AppState>) -> Result<(
         "普通文件夹的已有笔记没有出现在目录中",
     )?;
     verify(
+        !has_path(&scanned.nodes, ".obsidian"),
+        "Obsidian 配置目录进入了目录树",
+    )?;
+    verify(
+        plain.join(".obsidian").join("workspace.json").is_file(),
+        "扫描修改了 Obsidian 配置文件",
+    )?;
+    verify(
         !plain.join("欢迎来到苗圃.md").exists(),
         "打开普通文件夹时自动写入了新手内容",
     )?;
@@ -831,8 +845,8 @@ fn verify_onboarding_and_open(run_dir: &Path, state: &Arc<AppState>) -> Result<(
     )?;
     verify(
         !roots.iter().any(|item| {
-            item.join(".moni").join("core.sqlite-wal").exists()
-                || item.join(".moni").join("core.sqlite-shm").exists()
+            item.join(".moninote").join("core.sqlite-wal").exists()
+                || item.join(".moninote").join("core.sqlite-shm").exists()
         }),
         "可用状态探测在仓库目录中留下了预写日志或共享内存文件",
     )?;
@@ -860,7 +874,7 @@ fn verify_onboarding_and_open(run_dir: &Path, state: &Arc<AppState>) -> Result<(
     .map_err(|error| error.to_string())?;
     held.execute_batch("COMMIT")
         .map_err(|error| error.to_string())?;
-    let wal_size = fs::metadata(root.join(".moni").join("core.sqlite-wal"))
+    let wal_size = fs::metadata(root.join(".moninote").join("core.sqlite-wal"))
         .map_err(|error| error.to_string())?
         .len();
     verify(wal_size > 32, "写入之后预写日志中没有未合并的页")?;
@@ -900,6 +914,87 @@ const ONBOARDING_SOURCE: [(&str, &str); 5] = [
     ),
 ];
 
+fn verify_internal_directory_migration(run_dir: &Path) -> Result<(), String> {
+    let state = Arc::new(AppState::new(run_dir.join("config-internal-migration"))?);
+    let active = vault::create_vault(
+        &state,
+        "main",
+        run_dir,
+        "旧内部目录",
+        VaultType::Personal,
+        false,
+    )
+    .map_err(|error| error.message)?;
+    let root = PathBuf::from(&active.vault.root_path);
+    let created = operations::create_note(
+        &state,
+        &active.vault.id,
+        None,
+        "待恢复笔记",
+        "# 保留正文",
+        0,
+        "create-before-internal-migration",
+    )
+    .map_err(|error| error.message)?;
+    let note_id = selected(&created)?;
+    let deleted = operations::delete_node(
+        &state,
+        &active.vault.id,
+        &note_id,
+        created.tree_revision,
+        "delete-before-internal-migration",
+    )
+    .map_err(|error| error.message)?;
+    let trash_id = deleted
+        .trash_entry
+        .map(|entry| entry.id)
+        .ok_or("删除操作没有返回回收站条目")?;
+    vault::close_vault(&state, "main", &active.vault.id).map_err(|error| error.message)?;
+    let database = vault::connection(&root).map_err(|error| error.message)?;
+    database
+        .execute(
+            "UPDATE trash SET storage_path = replace(storage_path, '.moninote/', '.moni/')",
+            [],
+        )
+        .map_err(|error| error.to_string())?;
+    drop(database);
+    fs::rename(root.join(".moninote"), root.join(".moni")).map_err(|error| error.to_string())?;
+
+    let reopened =
+        vault::activate_vault(&state, "main", &active.vault.id).map_err(|error| error.message)?;
+    verify(
+        root.join(".moninote").join("vault.json").is_file()
+            && root.join(".moninote").join("core.sqlite").is_file()
+            && !root.join(".moni").exists(),
+        "旧内部目录没有完整迁移为新目录",
+    )?;
+    let trash = vault::trash_entries(&state, &active.vault.id).map_err(|error| error.message)?;
+    verify(
+        trash.len() == 1
+            && trash[0].storage_path.starts_with(".moninote/trash/")
+            && root.join(&trash[0].storage_path).exists(),
+        "旧回收站条目的内部路径没有迁移",
+    )?;
+    let restored = operations::restore_trash(
+        &state,
+        &active.vault.id,
+        &trash_id,
+        None,
+        reopened.vault.tree_revision,
+        "restore-after-internal-migration",
+    )
+    .map_err(|error| error.message)?;
+    let restored_id = selected(&restored)?;
+    let document = vault::read_document(&state, &active.vault.id, &restored_id)
+        .map_err(|error| error.message)?;
+    verify(
+        restored_id == note_id && document.content == "# 保留正文",
+        "内部目录迁移后不能恢复原笔记与正文",
+    )?;
+    vault::close_vault(&state, "main", &active.vault.id).map_err(|error| error.message)?;
+    Ok(())
+}
+
 fn verify_nesting(run_dir: &Path, state: &Arc<AppState>) -> Result<(), String> {
     let outer = vault::create_vault(state, "main", run_dir, "仓库2", VaultType::Personal, false)
         .map_err(|error| error.message)?;
@@ -936,8 +1031,8 @@ fn verify_nesting(run_dir: &Path, state: &Arc<AppState>) -> Result<(), String> {
         "打开仓库内部的目录没有被拒绝",
     )?;
     verify(
-        !outer_root.join("子目录").join(".moni").exists(),
-        "被拒绝的嵌套打开仍然写入了 .moni",
+        !outer_root.join("子目录").join(".moninote").exists(),
+        "被拒绝的嵌套打开仍然写入了 .moninote",
     )?;
 
     let inner = vault::create_vault(state, "main", run_dir, "仓库1", VaultType::Personal, false)
@@ -1927,8 +2022,12 @@ fn run_checks(run_dir: &Path) -> Result<(), String> {
     stage("首次启动", || {
         verify(state.boot_failures().is_empty(), "首次启动报告了启动失败")
     })?;
-    stage("新手内容与打开普通目录", || {
-        verify_onboarding_and_open(run_dir, &state)
+    stage(
+        "新手内容、Obsidian 过滤与打开普通目录",
+        || verify_onboarding_and_open(run_dir, &state),
+    )?;
+    stage("内部目录与回收站迁移", || {
+        verify_internal_directory_migration(run_dir)
     })?;
     stage("嵌套防护", || verify_nesting(run_dir, &state))?;
     let active = stage("快照恢复与元数据扫描", || {
@@ -1945,7 +2044,7 @@ fn run_checks(run_dir: &Path) -> Result<(), String> {
     })?;
     stage("真实 WebSocket 同步", || verify_sync(run_dir))?;
     vault::close_all(&state)?;
-    println!("真实仓库验收通过：设备会话升级、新手内容、嵌套防护、快照恢复、元数据扫描、文件事务、附件、中断恢复、迁移、重新定位、幂等、设置持久化、全文搜索与真实 WebSocket 同步均正常。");
+    println!("真实仓库验收通过：设备会话升级、新手内容、Obsidian 过滤、内部目录与回收站迁移、嵌套防护、快照恢复、元数据扫描、文件事务、附件、中断恢复、迁移、重新定位、幂等、设置持久化、全文搜索与真实 WebSocket 同步均正常。");
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 import { StateEffect } from '@codemirror/state';
 import { EditorView, WidgetType } from '@codemirror/view';
 // 部件直接创建 SVG 元素，不经过 React 的服务端渲染器
-import { Check, ChevronDown, ChevronRight, createElement as createIcon, Image } from 'lucide';
+import { Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CircleX, createElement as createIcon, Image, Info, Lightbulb, List, Quote, TriangleAlert } from 'lucide';
 import DOMPurify from 'dompurify';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
@@ -465,7 +465,7 @@ export class CalloutWidget extends WidgetType {
     container.contentEditable = 'false';
     const icon = document.createElement('span');
     icon.className = 'cm-md-callout-icon';
-    icon.textContent = calloutSymbol(this.type);
+    icon.append(iconSvg(calloutIcon(this.type), 14, 'lucide'));
     const title = document.createElement('strong');
     title.textContent = this.title || calloutLabels[this.type] || this.type;
     container.append(icon, title);
@@ -502,15 +502,15 @@ export class CalloutWidget extends WidgetType {
   }
 }
 
-function calloutSymbol(type: string) {
-  if (['tip', 'hint', 'important'].includes(type)) return '✦';
-  if (['success', 'check', 'done'].includes(type)) return '✓';
-  if (['question', 'help', 'faq'].includes(type)) return '?';
-  if (['warning', 'caution', 'attention', 'danger', 'error'].includes(type)) return '!';
-  if (['failure', 'fail', 'missing', 'bug'].includes(type)) return '×';
-  if (['quote', 'cite'].includes(type)) return '“';
-  if (type === 'example') return '≡';
-  return 'i';
+function calloutIcon(type: string) {
+  if (['tip', 'hint', 'important'].includes(type)) return Lightbulb;
+  if (['success', 'check', 'done'].includes(type)) return CircleCheck;
+  if (['question', 'help', 'faq'].includes(type)) return CircleHelp;
+  if (['warning', 'caution', 'attention', 'danger', 'error'].includes(type)) return TriangleAlert;
+  if (['failure', 'fail', 'missing', 'bug'].includes(type)) return CircleX;
+  if (['quote', 'cite'].includes(type)) return Quote;
+  if (type === 'example') return List;
+  return Info;
 }
 
 export class LineBreakWidget extends WidgetType {

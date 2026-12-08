@@ -53,7 +53,7 @@ export function DocumentTabs({ vaultId, tabs, activeId, onSelect, onClose }: Doc
               }
             }}
           >
-            <FileText size={15} />
+            <FileText size={16} />
             <Tooltip title={tab.path.join(' / ')}>
               <span className="document-tab-name">{tab.name}</span>
             </Tooltip>

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { EditorPane } from './EditorPane';
 import { RightPanel } from './RightPanel';
 import { useApp } from '../app/AppContext';
+import { motionInitial, motionTransition } from '../app/motion';
 import type { MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import type { AppSettings } from '../settings/model';
 import type { InfoTab, NoteNode, Vault } from '../types';
@@ -45,10 +46,10 @@ export function WorkspaceDocument({ note, vault, path, settings, infoTab, onInfo
           <motion.div
             key="note-information"
             className="right-panel-frame"
-            initial={{ width: 0, marginLeft: 0, opacity: 0 }}
+            initial={motionInitial(motionDisabled, { width: 0, marginLeft: 0, opacity: 0 })}
             animate={{ width: 292, marginLeft: 14, opacity: 1 }}
             exit={{ width: 0, marginLeft: 0, opacity: 0 }}
-            transition={{ duration: motionDisabled ? 0 : 0.25 }}
+            transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}
           >
             <RightPanel
               note={note}

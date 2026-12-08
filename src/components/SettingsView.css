@@ -26,16 +26,16 @@
   min-height: 42px;
   padding: 8px 13px;
   border: 1px solid transparent;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   color: var(--animal-text-color-secondary);
   cursor: pointer;
-  transition: background-color 0.2s var(--animal-motion-ease), color 0.2s var(--animal-motion-ease), transform 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
   user-select: none;
 }
 
 .settings-nav-item:hover {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
   color: var(--animal-text-color);
   transform: translateX(2px);
 }
@@ -50,6 +50,7 @@
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-weight: 800;
+  animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .settings-scroll {
@@ -67,7 +68,7 @@
 .settings-section-heading {
   margin-bottom: 14px;
   padding-bottom: 14px;
-  border-bottom: 2px solid var(--animal-border-color-light);
+  border-bottom: 1px solid var(--animal-border-color-light);
 }
 
 .settings-section-heading h2 {
@@ -159,7 +160,7 @@
   margin-top: 14px;
   padding: 14px 16px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 16px;
+  border-radius: var(--moni-radius-md);
 }
 
 .settings-block strong {
@@ -193,7 +194,7 @@
   margin-bottom: 6px;
   padding: 16px 18px;
   border: 1px solid var(--animal-border-color-light);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color-secondary);
 }
 
@@ -241,7 +242,7 @@
   margin-top: 22px;
   padding: 18px;
   border: 1px solid var(--moni-panel-border);
-  border-radius: 18px;
+  border-radius: var(--moni-radius-md);
   background: var(--animal-primary-color-bg);
 }
 
@@ -254,7 +255,7 @@
 .sync-test-result {
   margin-top: 12px;
   padding: 11px 14px;
-  border-radius: 14px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-bg-color-secondary);
   color: var(--animal-text-color);
   font-size: 12px;

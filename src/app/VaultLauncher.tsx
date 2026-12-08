@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+// 组件库样式最先加载，界面自己的样式全部在它之后生效
+import 'animal-island-ui/style';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Button, Input, NoData } from 'animal-island-ui';
 import { revealItemInDir } from '@tauri-apps/plugin-opener';
 import dayjs from 'dayjs';
@@ -16,7 +18,6 @@ import { SurfaceDialogs } from './SurfaceDialogs';
 import { syncBadge } from './SyncBadge';
 import { availabilityLabel, useVaultActions, vaultTypeIcon } from './VaultDialogs';
 import type { LauncherNotice, SyncState, VaultRecord } from '../types';
-import 'animal-island-ui/style';
 import '../styles.css';
 import '../themes.css';
 import './app.css';
@@ -40,10 +41,10 @@ function NoticeBar({ notice, record, onRetry, onRelocate, onRemove, onDismiss }:
         {record ? <span className="launcher-notice-path">{record.rootPath}</span> : null}
       </span>
       <span className="launcher-notice-actions">
-        {record && missing ? <Button size="small" icon={<MapPin size={15} />} onClick={() => onRelocate(record)}>重新定位</Button> : null}
+        {record && missing ? <Button size="small" icon={<MapPin size={16} />} onClick={() => onRelocate(record)}>重新定位</Button> : null}
         {record && !missing ? <Button size="small" onClick={() => onRetry(record)}>重试</Button> : null}
         {record ? <Button size="small" onClick={() => onRemove(record)}>移除最近记录</Button> : null}
-        <Button type="text" size="small" icon={<X size={15} />} aria-label="关闭提示" onClick={onDismiss} />
+        <Button type="text" size="small" icon={<X size={16} />} aria-label="关闭提示" onClick={onDismiss} />
       </span>
     </div>
   );
@@ -225,7 +226,7 @@ export default function VaultLauncher() {
       {actions.dialogs(session)}
       <div className="launcher-shell" data-shortcut-scope="launcher" data-tauri-drag-region="">
         <div className="launcher-corner">
-          <Tooltip title="设置" placement="bottom"><Button type="text" size="small" icon={<Settings size={19} />} aria-label="设置" onClick={() => openSettings()} /></Tooltip>
+          <Tooltip title="设置" placement="bottom"><Button type="text" size="small" className="topbar-icon-button" icon={<Settings size={20} />} aria-label="设置" onClick={() => openSettings()} /></Tooltip>
           <WindowControls />
         </div>
         <main className="launcher-card">
@@ -251,7 +252,7 @@ export default function VaultLauncher() {
             <Button type="primary" icon={<FolderPlus size={18} />} onClick={actions.openCreate}>新建仓库</Button>
             <Button icon={<FolderOpen size={18} />} onClick={() => void actions.openLocal()}>打开本地仓库</Button>
             {legacyAvailable ? <Button icon={<Database size={18} />} onClick={openMigration}>迁移原型数据</Button> : null}
-            <Button type="text" icon={<ListChecks size={17} />} onClick={actions.openManage}>管理最近仓库</Button>
+            <Button type="text" icon={<ListChecks size={16} />} onClick={actions.openManage}>管理最近仓库</Button>
           </section>
           <section className="launcher-recent" aria-label="最近打开的仓库">
             <div className="launcher-recent-head">
@@ -265,7 +266,7 @@ export default function VaultLauncher() {
                   const first = records[0];
                   if (event.key === 'Enter' && first && first.availability === 'available' && !openingId) void switchTo(first);
                 }}
-                prefix={<Search size={17} />}
+                prefix={<Search size={16} />}
                 placeholder="按名称或路径筛选"
                 aria-label="按名称或路径筛选最近仓库"
                 allowClear
@@ -281,7 +282,7 @@ export default function VaultLauncher() {
               />
             ) : (
               <div className="launcher-list">
-                {records.map((record) => {
+                {records.map((record, index) => {
                   const available = record.availability === 'available';
                   const opening = openingId === record.id;
                   const sync = syncText(record);
@@ -289,6 +290,8 @@ export default function VaultLauncher() {
                     <div
                       key={record.id}
                       className={`launcher-vault${available ? '' : ' is-unavailable'}`}
+                      // 列表条目错峰入场：序号只影响出现动画的延迟，条数很多时封顶，避免最后一条等待过久
+                      style={{ '--moni-stagger': Math.min(index, 8) } as CSSProperties}
                       role="button"
                       tabIndex={available && !openingId ? 0 : -1}
                       aria-disabled={Boolean(openingId)}
@@ -324,11 +327,11 @@ export default function VaultLauncher() {
                         {opening ? <span className="launcher-opening">正在打开</span> : null}
                         {available ? (
                           <Tooltip title="在新窗口打开" placement="bottom">
-                            <Button type="text" size="small" icon={<ExternalLink size={15} />} aria-label={`在新窗口打开 ${record.name}`} disabled={Boolean(openingId)} onClick={(event) => { event.stopPropagation(); void actions.openInNewWindow(record.id); }} />
+                            <Button type="text" size="small" icon={<ExternalLink size={16} />} aria-label={`在新窗口打开 ${record.name}`} disabled={Boolean(openingId)} onClick={(event) => { event.stopPropagation(); void actions.openInNewWindow(record.id); }} />
                           </Tooltip>
                         ) : null}
                         {record.availability === 'missing' ? (
-                          <Button size="small" icon={<MapPin size={15} />} disabled={Boolean(openingId)} onClick={(event) => { event.stopPropagation(); void actions.relocate(record); }}>重新定位</Button>
+                          <Button size="small" icon={<MapPin size={16} />} disabled={Boolean(openingId)} onClick={(event) => { event.stopPropagation(); void actions.relocate(record); }}>重新定位</Button>
                         ) : null}
                       </span>
                     </div>
@@ -341,7 +344,7 @@ export default function VaultLauncher() {
         <footer className="launcher-footer">
           <span>Moni Notes {version}</span>
           <span>按名称或路径筛选最近仓库，回车打开第一个结果</span>
-          <Button type="text" size="small" icon={<Plus size={15} />} onClick={() => void actions.openInNewWindow(null)}>新建窗口</Button>
+          <Button type="text" size="small" icon={<Plus size={16} />} onClick={() => void actions.openInNewWindow(null)}>新建窗口</Button>
         </footer>
       </div>
     </ContextMenuProvider>

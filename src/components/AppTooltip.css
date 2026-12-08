@@ -3,7 +3,7 @@
   max-width: min(260px, calc(100vw - 20px));
   padding: 7px 11px;
   border: 1px solid var(--moni-tooltip-border, var(--animal-border-color-light));
-  border-radius: 10px;
+  border-radius: var(--moni-radius-xs);
   background: var(--moni-tooltip-bg);
   box-shadow: var(--animal-shadow-lg);
   color: var(--moni-tooltip-text);
@@ -13,7 +13,8 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
   user-select: none;
-  animation: app-tooltip-in 0.15s var(--animal-motion-ease);
+  transform-origin: var(--radix-tooltip-content-transform-origin, center);
+  animation: app-tooltip-in var(--moni-duration-fast) var(--moni-ease-spring);
 }
 
 .app-tooltip-arrow {
@@ -21,12 +22,6 @@
 }
 
 @keyframes app-tooltip-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-tooltip {
-    animation: none;
-  }
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: none; }
 }

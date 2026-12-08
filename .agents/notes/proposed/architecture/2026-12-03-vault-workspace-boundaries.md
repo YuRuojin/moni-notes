@@ -19,7 +19,7 @@ Workspace 只保存设备上的 Vault 挂载列表、排列顺序、展开状态
 
 `[[笔记名称]]` 默认只在当前 Vault 内解析。跨 Vault 链接包含 `vaultId` 和 `documentId`。跨 Vault 移动使用导出与导入事务，目标生成新文档 UUID，旧权限与公开页面不自动继承。MCP 和插件权限按 Vault 授予。
 
-打开本地文件夹沿用同一 Vault 边界：已有 `.moni` 的目录恢复原身份，普通目录经过用户确认后初始化。挂载记录保存规范化根目录引用，目录操作目标与当前打开文档分别维护。详细规则见[本地仓库、全局上下文菜单与快捷键 PRD](../../../../docs/prds/007-local-vault-context-menu-and-shortcuts.md)。
+打开本地文件夹沿用同一 Vault 边界：已有 `.moninote` 的目录恢复原身份，普通目录经过用户确认后初始化。挂载记录保存规范化根目录引用，目录操作目标与当前打开文档分别维护。详细规则见[本地仓库、全局上下文菜单与快捷键 PRD](../../../../docs/prds/007-local-vault-context-menu-and-shortcuts.md)。
 
 完整规则见[工作区、Vault 与访问控制 PRD](../../../../docs/prds/002-workspace-vault-and-access.md)。文档公开规则由[文档访问与公开发布决策](../feature/2026-12-03-document-access-and-publication.md)继续约束。
 

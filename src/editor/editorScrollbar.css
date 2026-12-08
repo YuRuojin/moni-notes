@@ -77,10 +77,3 @@
 .editor-scrollbar.is-dragging .editor-scrollbar-thumb {
   cursor: grabbing;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .editor-scrollbar,
-  .editor-scrollbar-thumb {
-    transition: none;
-  }
-}

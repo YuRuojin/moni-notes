@@ -114,7 +114,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
         <div className="document-title-row">
           {settings.appearance.showPageTitle ? (
             <div className="document-title-group">
-              <span className="document-title-icon"><FileText size={23} /></span>
+              <span className="document-title-icon"><FileText size={22} /></span>
               <h1>{note.name}</h1>
             </div>
           ) : <div />}

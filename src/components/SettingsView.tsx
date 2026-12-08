@@ -1,12 +1,13 @@
 import { cloneElement, isValidElement, useEffect, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { Cloud, Database, Files, Keyboard, Palette, Pencil } from 'lucide-react';
+import { Cloud, Database, Files, Keyboard, Loader2, Palette, Pencil } from 'lucide-react';
 import dayjs from 'dayjs';
 import { motion } from 'motion/react';
 import './SettingsView.css';
 import { AnimatedSelect } from './AnimatedSelect';
 import { ShortcutSettings } from './ShortcutSettings';
 import { useApp } from '../app/AppContext';
+import { motionInitial, motionTransition } from '../app/motion';
 import { syncBadge } from '../app/SyncBadge';
 import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
 import { showNotice } from '../lib/notify';
@@ -47,15 +48,16 @@ function SectionHeading({ title, description }: { title: string; description: st
 }
 
 function SettingsContent({ section, children }: { section: SettingsSection; children: ReactNode }) {
+  const { motionDisabled } = useApp();
   return (
     <motion.div
       className="settings-content"
       id={`settings-panel-${section}`}
       role="tabpanel"
       aria-labelledby={`settings-tab-${section}`}
-      initial={{ opacity: 0, y: 5 }}
+      initial={motionInitial(motionDisabled, { opacity: 0, y: 5 })}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2 }}
+      transition={motionTransition(motionDisabled, { duration: 0.2 })}
     >
       {children}
     </motion.div>
@@ -116,7 +118,7 @@ function DataSection() {
           <div className="setting-inline">
             <span className="setting-inline-note">清除后无法恢复，确认清除？</span>
             <Button disabled={clearing} onClick={() => setConfirmClear(false)}>取消</Button>
-            <Button type="primary" danger loading={clearing} onClick={() => void clearPrototype()}>确认清除</Button>
+            <Button type="primary" danger disabled={clearing} aria-busy={clearing} icon={clearing ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void clearPrototype()}>确认清除</Button>
           </div>
         ) : (
           <Button danger disabled={!legacyAvailable} onClick={() => setConfirmClear(true)}>清除原型数据</Button>
@@ -267,7 +269,7 @@ function SyncSection({ vault }: { vault: Vault }) {
 
   return (
     <>
-      <SectionHeading title="同步" description={`「${vault.name}」的同步配置保存在仓库自己的 .moni 目录中。`} />
+      <SectionHeading title="同步" description={`「${vault.name}」的同步配置保存在仓库自己的 .moninote 目录中。`} />
       <div className="sync-state-card" data-tone={badge.tone}>
         <div>
           <strong>{badge.label}</strong>
@@ -277,7 +279,7 @@ function SyncSection({ vault }: { vault: Vault }) {
           </p>
           {state.lastError ? <p className="sync-state-error">{state.lastError}</p> : null}
         </div>
-        <Button icon={<Cloud size={16} />} loading={syncing} disabled={!network || state.paused} onClick={() => void syncNow()}>立即同步</Button>
+        <Button icon={syncing ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : <Cloud size={16} />} disabled={syncing || !network || state.paused} aria-busy={syncing} onClick={() => void syncNow()}>立即同步</Button>
       </div>
       <SettingRow title="同步方式" description={vault.vaultType !== 'team' && draft.mode === 'teamServer' ? '保存后这个仓库会被标记为团队仓库。' : undefined}>
         <AnimatedSelect value={draft.mode} onChange={(mode) => updateDraft({ mode: mode as SyncMode })} options={modeOptions} aria-label="同步方式" />
@@ -306,7 +308,7 @@ function SyncSection({ vault }: { vault: Vault }) {
       {error ? <div className="sync-test-result is-error" role="alert">{error}</div> : null}
       <div className="sync-actions">
         <Button disabled={!network || !draft.serverUrl.trim()} onClick={testConnection}>测试连接</Button>
-        <Button type="primary" loading={saving} disabled={!dirty} onClick={() => void save(draft)}>保存同步设置</Button>
+        <Button type="primary" disabled={saving || !dirty} aria-busy={saving} icon={saving ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void save(draft)}>保存同步设置</Button>
       </div>
       <p className="settings-note">连接测试只确认服务器能否完成 WebSocket 握手，不会发送笔记内容。{dirty ? '服务器地址等字段修改后需要保存才会生效。' : ''}</p>
       {test.message ? <div className={`sync-test-result is-${test.status}`} role="status">{test.message}</div> : null}

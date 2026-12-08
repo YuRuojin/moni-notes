@@ -25,8 +25,29 @@ interface DialogView {
 export function AppDialog({ open, title, description, size = 'default', footer, onClose, children }: AppDialogProps) {
   const clipId = `moni-dialog-${useId().replace(/:/g, '')}`;
   const [mounted, setMounted] = useState(open);
+  const [seenOpen, setSeenOpen] = useState(open);
+  const [reopened, setReopened] = useState(false);
   const latest = useRef<DialogView | null>(null);
   if (open) latest.current = { title, description, size, footer, children };
+
+  // 退出阶段里重新打开：遮罩与面板已经可见，直接回到最终状态，不重播入场动画
+  if (open !== seenOpen) {
+    setSeenOpen(open);
+    setReopened(open && mounted);
+  }
+
+  // 记录指针按下那一刻对话框是否已经打开。组件库把外部按下的关闭动作推迟到随后的点击事件处理，
+  // 退出阶段里按下的那一次点击（例如点了重新打开对话框的按钮）会在对话框打开之后才到达，不能让它把对话框关掉
+  const openRef = useRef(open);
+  const openAtPointerDown = useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+  useEffect(() => {
+    const record = () => { openAtPointerDown.current = openRef.current; };
+    document.addEventListener('pointerdown', record, true);
+    return () => document.removeEventListener('pointerdown', record, true);
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -34,8 +55,9 @@ export function AppDialog({ open, title, description, size = 'default', footer, 
       return;
     }
     if (!mounted) return;
-    // 系统或应用设置要求减少动态效果时没有退出动画，立即卸载
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
+    // 系统或应用设置要求减少动态效果时没有退出动画，立即卸载；应用内选择“完整动效”时覆盖系统偏好
+    const attribute = document.documentElement.dataset.motion;
+    const reduced = attribute === 'reduced' || (attribute !== 'full' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const duration = reduced ? 0 : 180;
     const timer = window.setTimeout(() => setMounted(false), duration);
     return () => window.clearTimeout(timer);
@@ -47,12 +69,15 @@ export function AppDialog({ open, title, description, size = 'default', footer, 
     <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen && open) onClose(); }}>
       {shouldRender && view ? (
         <Dialog.Portal forceMount>
-          <Dialog.Overlay forceMount className="app-dialog-overlay" data-state={open ? 'open' : 'closed'} />
+          {/* 组件库给遮罩写死了内联的 pointer-events: auto；关闭过程中必须放开点击，否则淡出期间整个界面点不动 */}
+          <Dialog.Overlay forceMount className="app-dialog-overlay" data-state={open ? 'open' : 'closed'} data-instant={reopened ? 'true' : undefined} style={{ pointerEvents: open ? 'auto' : 'none' }} />
           <Dialog.Content
             forceMount
             className={`app-dialog${view.size === 'settings' ? ' app-dialog-settings' : ''}`}
             data-state={open ? 'open' : 'closed'}
+            data-instant={reopened ? 'true' : undefined}
             aria-hidden={!open}
+            onPointerDownOutside={(event) => { if (!openAtPointerDown.current) event.preventDefault(); }}
           >
             <div className="app-dialog-frame">
             <div

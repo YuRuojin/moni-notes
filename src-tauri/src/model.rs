@@ -507,7 +507,7 @@ pub enum SyncPolicy {
     WhenOpen,
 }
 
-/// 每个 Vault 独立持有的同步配置，保存在仓库自己的 `.moni/sync.json`。
+/// 每个 Vault 独立持有的同步配置，保存在仓库自己的 `.moninote/sync.json`。
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncProfile {

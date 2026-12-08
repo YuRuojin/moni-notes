@@ -8,7 +8,7 @@
   min-height: 40px;
   padding: 0 16px;
   border: none;
-  border-radius: 50px;
+  border-radius: var(--moni-radius-pill);
   background: var(--moni-field-bg);
   box-shadow: 0 3px 0 0 var(--moni-field-shadow);
   color: var(--animal-text-color);
@@ -16,11 +16,15 @@
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: box-shadow 0.2s var(--animal-motion-ease), background-color 0.2s var(--animal-motion-ease);
+  transition: box-shadow var(--moni-duration-base) var(--moni-ease-out), background-color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
 }
 
 .animated-select-trigger:hover {
   box-shadow: 0 3px 0 0 var(--moni-field-shadow-hover);
+}
+
+.animated-select-trigger:active {
+  transform: translateY(2px);
 }
 
 .animated-select-trigger:focus-visible {
@@ -50,7 +54,7 @@
   display: inline-flex;
   flex-shrink: 0;
   color: var(--animal-text-color-secondary);
-  transition: transform 0.2s var(--animal-motion-ease), color 0.2s var(--animal-motion-ease);
+  transition: transform var(--moni-duration-base) var(--moni-ease-spring), color var(--moni-duration-base) var(--moni-ease-out);
 }
 
 .animated-select-trigger[data-state='open'] .animated-select-arrow {
@@ -63,8 +67,8 @@
   min-width: var(--radix-select-trigger-width);
   max-width: calc(100vw - 24px);
   overflow: hidden;
-  border: 1.5px solid var(--moni-panel-border);
-  border-radius: 18px;
+  border: 2px solid var(--moni-panel-border);
+  border-radius: var(--moni-radius-md);
   background: var(--animal-bg-color);
   box-shadow: var(--animal-shadow-lg);
   color: var(--animal-text-color);
@@ -72,11 +76,11 @@
 }
 
 .animated-select-content[data-state='open'] {
-  animation: animated-select-in 0.22s var(--animal-motion-ease) both;
+  animation: animated-select-in var(--moni-duration-base) var(--moni-ease-spring) both;
 }
 
 .animated-select-content[data-state='closed'] {
-  animation: animated-select-out 0.16s var(--animal-motion-ease) both;
+  animation: animated-select-out 0.16s var(--moni-ease-out) both;
 }
 
 .animated-select-viewport {
@@ -92,17 +96,17 @@
   gap: 16px;
   min-height: 38px;
   padding: 8px 12px;
-  border-radius: 12px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.15s var(--animal-motion-ease), color 0.15s var(--animal-motion-ease), transform 0.15s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
   user-select: none;
 }
 
 .animated-select-option[data-highlighted] {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
   color: var(--animal-primary-color-active);
   transform: translateX(2px);
 }
@@ -128,7 +132,7 @@
 }
 
 @keyframes animated-select-in {
-  from { opacity: 0; transform: scale(0.96) translateY(-5px); }
+  from { opacity: 0; transform: scale(0.92) translateY(-6px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 

@@ -540,8 +540,7 @@ pub fn duplicate_node(
         None,
     );
     let puts = note_ids(&record.identities);
-    let staging = root
-        .join(".moni")
+    let staging = crate::vault::internal_path(&root)
         .join("staging")
         .join(crate::storage::safe_file_name(operation_id));
     if staging.exists() {
@@ -580,7 +579,7 @@ pub fn delete_node(
     let source_full = full_node(&read_flat(&database, vault_id)?, node_id)?;
     let source_path = target_path(&root, &source.path)?;
     let trash_id = Uuid::new_v4().to_string();
-    let storage_path = format!(".moni/trash/{trash_id}");
+    let storage_path = format!("{}/trash/{trash_id}", crate::vault::INTERNAL_DIRECTORY);
     let target = target_path(&root, &storage_path)?;
     let entry = TrashEntry {
         id: trash_id,

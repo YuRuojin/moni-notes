@@ -12,13 +12,13 @@ Updated: 2026-12-05
 ## Vault 管理
 
 - `LOCAL-VAULT-001` 支持创建、打开、切换、关闭和重新打开 Vault，每个窗口只加载一个活动 Vault。
-- `LOCAL-VAULT-002` 创建 Vault 时建立 `.moni` 目录、SQLite 元数据、搜索索引、历史、回收站和文件变更日志。
+- `LOCAL-VAULT-002` 创建 Vault 时建立 `.moninote` 目录、SQLite 元数据、搜索索引、历史、回收站和文件变更日志。
 - `LOCAL-VAULT-003` Vault 中的 `.md` 文件可以被其他编辑器直接读取和修改。
 - `LOCAL-VAULT-004` 文件监视器处理外部新增、修改、移动和删除。
 - `LOCAL-VAULT-005` 当前 Vault 在首屏显示后执行后台增量扫描，恢复前台时补齐文件监视器可能遗漏的事件，扫描不得阻塞缓存目录恢复与正文输入。
 - `LOCAL-VAULT-006` 外部文件身份无法确定时进入人工确认，禁止仅根据内容相同自动合并。
 - `LOCAL-VAULT-007` 个人 Vault 与团队 Vault 使用独立根目录和内部状态。
-- `LOCAL-VAULT-008` 打开已有本地文件夹时复用有效 `.moni` 身份；普通文件夹必须经过用户确认后初始化，已有正文不得被改写。
+- `LOCAL-VAULT-008` 打开已有本地文件夹时复用有效 `.moninote` 身份；普通文件夹必须经过用户确认后初始化，已有正文不得被改写。
 - `LOCAL-VAULT-009` 最近仓库记录保存规范化根目录引用，并处理重复记录、根目录嵌套、目录移动、权限失效和应用重启恢复。
 - `LOCAL-VAULT-010` 本地文件夹打开流程与验收遵循 [PRD-007](007-local-vault-context-menu-and-shortcuts.md)，首次启动、单仓库会话和快速切换遵循 [PRD-009](009-vault-launcher-and-single-vault-session.md)。
 

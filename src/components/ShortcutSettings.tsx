@@ -118,7 +118,7 @@ export function ShortcutSettings({ settings, onChange }: { settings: AppSettings
         <div><Keyboard size={20} /><strong>按设备保存快捷键</strong></div>
         <p>文本编辑基础键保持固定，应用命令可以设置主绑定和备用绑定。</p>
       </div>
-      <Input value={query} onChange={(event) => setQuery(event.target.value)} prefix={<Search size={17} />} placeholder="搜索命令或按键" allowClear onClear={() => setQuery('')} aria-label="搜索快捷键" />
+      <Input value={query} onChange={(event) => setQuery(event.target.value)} prefix={<Search size={16} />} placeholder="搜索命令或按键" allowClear onClear={() => setQuery('')} aria-label="搜索快捷键" />
       <div className="shortcut-fixed-panel">
         <strong>文本编辑基础键</strong>
         <div>{fixedTextShortcuts.map((item) => <span key={item.label}>{item.label}<kbd>{item.keys}</kbd></span>)}</div>
@@ -157,7 +157,7 @@ export function ShortcutSettings({ settings, onChange }: { settings: AppSettings
                     </button>
                   );
                 })}
-                <Button type="text" size="small" icon={<RotateCcw size={15} />} aria-label={`恢复${definition.label}默认绑定`} onClick={() => resetBinding(definition.id)} />
+                <Button type="text" size="small" icon={<RotateCcw size={16} />} aria-label={`恢复${definition.label}默认绑定`} onClick={() => resetBinding(definition.id)} />
               </div>
             </div>
           );

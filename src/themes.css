@@ -1,56 +1,153 @@
-/* 组件库适配规则只读取主题插件提供的设计令牌。 */
-/* 主按钮：强调色底 + 深色文字，立体阴影跟随强调色 */
+/* 组件库适配规则只读取主题插件提供的设计令牌。
+   组件库样式在界面模块中最先加载，这里的规则在它之后生效。 */
+
+/* 按钮：实心按钮带底部厚度，按下时厚度收拢；文字按钮只有底色与缩放变化 */
+[class*='animal-btn-'] {
+  font-weight: 700;
+  transition:
+    background-color var(--moni-duration-base) var(--moni-ease-out),
+    border-color var(--moni-duration-base) var(--moni-ease-out),
+    color var(--moni-duration-base) var(--moni-ease-out),
+    box-shadow var(--moni-duration-fast) var(--moni-ease-out),
+    transform var(--moni-duration-fast) var(--moni-ease-spring);
+}
+
+[class*='animal-btn-']:focus-visible,
+[class*='animal-switch-']:focus-visible,
+[class*='animal-notification-']:focus-visible,
+[class*='animal-close-']:focus-visible,
+[class*='animal-clear-']:focus-visible {
+  outline-color: var(--moni-focus-ring);
+}
+
+/* 主按钮：强调色底 + 深色文字，厚度跟随强调色 */
 [class*='animal-btn-primary-'] {
   color: var(--moni-on-accent);
   background: var(--animal-primary-color);
   border-color: var(--animal-primary-color);
-  box-shadow: 0 5px 0 0 var(--moni-accent-deep);
+  box-shadow: 0 4px 0 0 var(--moni-accent-deep);
 }
 
 [class*='animal-btn-primary-']:hover:not(:disabled) {
   background: var(--animal-primary-color-hover);
   border-color: var(--animal-primary-color-hover);
-  box-shadow: 0 6px 0 0 var(--moni-accent-deep);
+  box-shadow: 0 5px 0 0 var(--moni-accent-deep);
+  transform: translateY(-1px);
 }
 
 [class*='animal-btn-primary-']:active:not(:disabled) {
   background: var(--animal-primary-color);
   border-color: var(--animal-primary-color);
   box-shadow: 0 1px 0 0 var(--moni-accent-deep);
+  transform: translateY(3px);
 }
 
+/* 次按钮：面板边框色描边，厚度取边框色的深色部分 */
+[class*='animal-btn-default-'] {
+  color: var(--animal-text-color);
+  background: var(--animal-bg-color);
+  border-color: var(--moni-panel-border);
+  box-shadow: 0 3px 0 0 color-mix(in srgb, var(--moni-panel-border) 62%, transparent);
+}
+
+[class*='animal-btn-default-']:hover:not(:disabled) {
+  color: var(--animal-primary-color-active);
+  background: var(--animal-bg-color);
+  border-color: var(--animal-primary-color);
+  box-shadow: 0 4px 0 0 color-mix(in srgb, var(--animal-primary-color) 45%, transparent);
+  transform: translateY(-1px);
+}
+
+[class*='animal-btn-default-']:active:not(:disabled) {
+  color: var(--animal-primary-color-active);
+  background: var(--moni-pressed-bg);
+  border-color: var(--animal-primary-color);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--animal-primary-color) 45%, transparent);
+  transform: translateY(2px);
+}
+
+/* 文字按钮：悬停与按下都使用主题的交互底色 */
+[class*='animal-btn-text-'] {
+  color: var(--animal-text-color);
+  background: transparent;
+  box-shadow: none;
+}
+
+[class*='animal-btn-text-']:hover:not(:disabled) {
+  color: var(--animal-primary-color-active);
+  background: var(--moni-hover-bg);
+}
+
+[class*='animal-btn-text-']:active:not(:disabled) {
+  color: var(--animal-primary-color-active);
+  background: var(--moni-pressed-bg);
+  transform: scale(0.92);
+}
+
+/* 危险操作：主按钮使用错误色，文字与厚度取对比度达标的取值 */
 [class*='animal-btn-danger-'][class*='animal-btn-primary-'] {
-  color: #fff;
-  background: var(--animal-error-color);
-  border-color: var(--animal-error-color);
-  box-shadow: 0 5px 0 0 var(--animal-error-color-active);
+  color: var(--moni-on-danger);
+  background: var(--animal-error-color-active);
+  border-color: var(--animal-error-color-active);
+  box-shadow: 0 4px 0 0 var(--moni-danger-deep);
 }
 
 [class*='animal-btn-danger-'][class*='animal-btn-primary-']:hover:not(:disabled) {
-  background: var(--animal-error-color-hover);
-  border-color: var(--animal-error-color-hover);
-  box-shadow: 0 6px 0 0 var(--animal-error-color-active);
+  color: var(--moni-on-danger);
+  background: var(--animal-error-color);
+  border-color: var(--animal-error-color);
+  box-shadow: 0 5px 0 0 var(--moni-danger-deep);
+  transform: translateY(-1px);
 }
 
 [class*='animal-btn-danger-'][class*='animal-btn-primary-']:active:not(:disabled) {
+  color: var(--moni-on-danger);
   background: var(--animal-error-color-active);
   border-color: var(--animal-error-color-active);
-  box-shadow: 0 1px 0 0 var(--animal-error-color-active);
+  box-shadow: 0 1px 0 0 var(--moni-danger-deep);
+  transform: translateY(3px);
 }
 
-/* 文字按钮按下态 */
-[class*='animal-btn-text-']:active:not(:disabled) {
-  background: color-mix(in srgb, var(--animal-primary-color) 18%, var(--animal-bg-color));
+[class*='animal-btn-danger-'][class*='animal-btn-default-'] {
+  color: var(--animal-error-color-active);
+  border-color: var(--animal-error-color);
 }
 
-/* 加载态按钮 */
-[class*='animal-btn-loading-'] {
-  color: var(--moni-on-accent);
-  background: var(--animal-primary-color);
-  border-color: var(--animal-primary-color-hover);
+[class*='animal-btn-danger-'][class*='animal-btn-default-']:hover:not(:disabled) {
+  color: var(--animal-error-color-active);
+  background: var(--animal-error-color-bg);
+  border-color: var(--animal-error-color);
+  box-shadow: 0 4px 0 0 color-mix(in srgb, var(--animal-error-color) 45%, transparent);
 }
 
-/* 输入框：外层容器负责底色与立体阴影，聚焦时补上黄色焦点环 */
+[class*='animal-btn-danger-'][class*='animal-btn-default-']:active:not(:disabled) {
+  color: var(--animal-error-color-active);
+  background: var(--animal-error-color-bg);
+  border-color: var(--animal-error-color);
+  box-shadow: 0 1px 0 0 color-mix(in srgb, var(--animal-error-color) 45%, transparent);
+  transform: translateY(2px);
+}
+
+[class*='animal-btn-']:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
+/* 图标按钮：宽高由界面规则给定，形状统一为圆形，按下时整体缩放 */
+.topbar-icon-button,
+.topbar-actions button[class*='animal-btn-'],
+.window-controls button,
+.quick-rail button,
+.file-tool-button,
+.toolbar-group button,
+.tree-more,
+.document-tab-close,
+.right-panel-close,
+.app-dialog-close {
+  border-radius: var(--moni-radius-pill);
+}
+
+/* 输入框：外层容器负责底色与厚度，聚焦时补上主题焦点环 */
 [class*='animal-wrapper-']:has(> [class*='animal-input-']) {
   background: var(--moni-field-bg);
   box-shadow: 0 3px 0 0 var(--moni-field-shadow);
@@ -113,8 +210,23 @@
   color: var(--animal-text-color-secondary);
 }
 
+/* 清除按钮：组件库在这里放的是文字乘号，改用与图标库一致的扁平叉号 */
 [class*='animal-clear-'] {
+  width: 24px;
+  height: 24px;
+  margin-left: 2px;
+  font-size: 0;
   color: var(--animal-text-color-disabled);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out);
+}
+
+[class*='animal-clear-']::before {
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  content: '';
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 [class*='animal-clear-']:hover {
@@ -147,6 +259,7 @@
 [class*='animal-handle-'] {
   background: var(--moni-switch-handle);
   border-color: var(--moni-switch-off-border);
+  transition: left var(--moni-duration-base) var(--moni-ease-spring), background-color var(--moni-duration-base) var(--moni-ease-out), border-color var(--moni-duration-base) var(--moni-ease-out);
 }
 
 [class*='animal-switch-checked-'] [class*='animal-handle-'] {
@@ -157,38 +270,16 @@
   color: var(--moni-on-accent);
 }
 
-/* 标签：柔和变体跟随主题 */
-[class*='animal-color-app-teal-soft'] {
-  background: var(--animal-primary-color-bg);
+/* 空状态：图标跟随主题强调色，标题与说明保持正文层级 */
+[class*='animal-no-data'] [class*='animal-symbol-'] {
   color: var(--animal-primary-color-active);
-}
-
-[class*='animal-color-app-yellow-soft'] {
-  background: var(--animal-warning-color-bg);
-  color: var(--animal-warning-color-active);
-}
-
-/* 提示气泡 */
-[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-']:not([class*='animal-island-']) {
-  border-color: var(--moni-tooltip-bg);
-  background: var(--moni-tooltip-bg);
-  color: var(--moni-tooltip-text);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--moni-tooltip-bg) 28%, transparent);
-}
-
-[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-'] [class*='animal-content-'] {
-  color: inherit;
-}
-
-[class*='animal-tooltipWrapper-'] > [class*='animal-tooltip-']:not([class*='animal-island-'])::after {
-  border-color: var(--moni-tooltip-bg);
-  background: var(--moni-tooltip-bg);
 }
 
 /* 通知 */
 [class*='animal-notification-'] {
   background: var(--animal-bg-color);
   border-color: var(--animal-border-color);
+  border-radius: var(--moni-radius-md);
   color: var(--animal-text-color);
 }
 

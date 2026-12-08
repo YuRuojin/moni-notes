@@ -6,12 +6,13 @@
 }
 
 .app-dialog-overlay[data-state='open'] {
-  animation: app-dialog-fade-in 0.2s var(--animal-motion-ease);
+  animation: app-dialog-fade-in var(--moni-duration-base) var(--moni-ease-out);
 }
 
 .app-dialog-overlay[data-state='closed'] {
-  pointer-events: none;
-  animation: app-dialog-fade-out 0.18s var(--animal-motion-ease);
+  /* 淡出动画结束后保持不可见：没有这一行，动画结束到卸载之间的那一帧遮罩会跳回完全不透明 */
+  opacity: 0;
+  animation: app-dialog-fade-out 0.18s var(--moni-ease-out);
 }
 
 .app-dialog {
@@ -39,17 +40,23 @@
 }
 
 .app-dialog[data-state='open'] .app-dialog-frame {
-  animation: app-dialog-in 0.25s var(--animal-motion-ease);
+  animation: app-dialog-in var(--moni-duration-slow) var(--moni-ease-spring) both;
 }
 
 .app-dialog[data-state='closed'] .app-dialog-frame {
   pointer-events: none;
-  animation: app-dialog-out 0.18s var(--animal-motion-ease) both;
+  animation: app-dialog-out 0.18s var(--moni-ease-out) both;
 }
 
 .app-dialog-settings .app-dialog-frame {
   width: min(1120px, 100%);
   height: min(760px, calc(100dvh - 64px));
+}
+
+/* 退出阶段里重新打开：遮罩与面板已经可见，直接回到最终状态，不重播入场动画 */
+.app-dialog-overlay[data-instant='true'],
+.app-dialog[data-instant='true'] .app-dialog-frame {
+  animation: none;
 }
 
 .app-dialog-bubble {
@@ -156,7 +163,8 @@
   flex-shrink: 0;
 }
 
-.app-dialog-close {
+/* 关闭按钮固定在窗口右上角；选择器带上级元素，避免组件库的定位规则覆盖 */
+.app-dialog-frame > .app-dialog-close {
   position: absolute;
   top: -15px;
   right: -15px;
@@ -191,13 +199,13 @@
 }
 
 @keyframes app-dialog-in {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: translateY(14px) scale(0.92); }
+  to { opacity: 1; transform: none; }
 }
 
 @keyframes app-dialog-out {
-  from { opacity: 1; transform: scale(1); }
-  to { opacity: 0; transform: scale(0.97); }
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(6px) scale(0.97); }
 }
 
 @media (max-width: 760px) {
@@ -220,15 +228,8 @@
     padding: 38px 26px 30px;
   }
 
-  .app-dialog-close {
+  .app-dialog-frame > .app-dialog-close {
     top: -10px;
     right: -4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-dialog-overlay,
-  .app-dialog-frame {
-    animation: none !important;
   }
 }

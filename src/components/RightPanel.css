@@ -11,7 +11,7 @@
   min-height: 0;
   overflow: hidden;
   border: 2px solid var(--moni-panel-border);
-  border-radius: 24px;
+  border-radius: var(--moni-radius-lg);
   background: var(--animal-bg-color);
 }
 
@@ -29,6 +29,12 @@
 .right-panel-header strong {
   font-size: 14px;
   font-weight: 800;
+}
+
+.right-panel-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
 
 .right-panel-tabs {
@@ -57,16 +63,16 @@
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid transparent;
-  border-radius: 13px;
+  border-radius: var(--moni-radius-sm);
   outline: none;
   color: var(--animal-text-color-secondary);
   font-size: 12px;
   cursor: pointer;
-  transition: background-color 0.2s var(--animal-motion-ease), color 0.2s var(--animal-motion-ease);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out);
 }
 
 .right-panel-tab:hover {
-  background: var(--animal-primary-color-bg);
+  background: var(--moni-hover-bg);
   color: var(--animal-text-color);
 }
 
@@ -80,6 +86,7 @@
   background: var(--animal-primary-color-bg);
   color: var(--animal-primary-color-active);
   font-weight: 800;
+  animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .right-panel-count {
@@ -89,7 +96,10 @@
 
 .right-panel-content {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  gap: 6px;
   min-height: 0;
   padding: 6px;
   overflow: hidden;
@@ -97,11 +107,10 @@
 }
 
 .right-panel-error {
-  position: absolute;
-  inset: 6px 6px auto;
+  flex-shrink: 0;
   margin: 0;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--moni-radius-sm);
   background: var(--animal-error-color-bg);
   color: var(--animal-error-color-active);
   font-size: 12px;
@@ -110,6 +119,7 @@
 }
 
 .info-scroll {
+  flex: 1;
   min-height: 0;
 }
 

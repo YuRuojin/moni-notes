@@ -249,7 +249,7 @@ export function LegacyMigrationDialog() {
                   {canRun ? <Button size="small" type="primary" onClick={() => void migrateSingle(plan)}>迁移这个仓库</Button> : null}
                 </div>
                 <div className="migration-target">
-                  <Button className="vault-path-button" disabled={running || plan.status === 'done'} icon={<FolderOpen size={17} />} onClick={() => pickParent(plan)}>
+                  <Button className="vault-path-button" disabled={running || plan.status === 'done'} icon={<FolderOpen size={16} />} onClick={() => pickParent(plan)}>
                     {plan.parent || '选择目标父目录'}
                   </Button>
                   <span className="migration-target-path">
@@ -270,7 +270,7 @@ export function LegacyMigrationDialog() {
                     {unresolved.map((reference) => (
                       <p className="migration-warning" key={`${reference.legacyDocumentId}-${reference.target}`}>{reference.target}：附件文件不存在。</p>
                     ))}
-                    {openVaultId ? <Button size="small" icon={<ExternalLink size={15} />} onClick={() => openMigrated(openVaultId)}>打开仓库</Button> : null}
+                    {openVaultId ? <Button size="small" icon={<ExternalLink size={16} />} onClick={() => openMigrated(openVaultId)}>打开仓库</Button> : null}
                   </div>
                 ) : null}
               </section>

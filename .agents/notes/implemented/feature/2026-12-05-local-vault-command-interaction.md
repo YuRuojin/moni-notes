@@ -12,13 +12,13 @@ Status: implemented
 
 ## Decision
 
-本地文件夹通过 `VaultRootRef` 挂载为 Vault。已有 `.moni` 的目录恢复原身份，普通目录经用户确认后初始化。Rust 核心负责授权、规范化根目录、扫描、监视、结构修订和真实文件事务；Workspace 只保存挂载记录与界面状态。该方案延续[Vault 数据隔离与工作区聚合](../../proposed/architecture/2026-12-03-vault-workspace-boundaries.md)，平铺展示与团队身份使用[平铺仓库工作区与稳定团队身份](../architecture/2026-12-05-flat-vault-workspace.md)。
+本地文件夹通过 `VaultRootRef` 挂载为 Vault。已有 `.moninote` 的目录恢复原身份，旧 `.moni` 在实际打开时原子重命名并迁移内部路径引用，普通目录经用户确认后初始化。Rust 核心负责授权、规范化根目录、扫描、监视、结构修订和真实文件事务；Workspace 只保存挂载记录与界面状态。该方案延续[Vault 数据隔离与工作区聚合](../../proposed/architecture/2026-12-03-vault-workspace-boundaries.md)，平铺展示与团队身份使用[平铺仓库工作区与稳定团队身份](../architecture/2026-12-05-flat-vault-workspace.md)。
 
 目录操作目标与当前打开文档分别维护。`src/components/ContextMenu.tsx` 提供应用级菜单，`src/commands/registry.ts` 统一命令元数据和运行环境，`src/commands/shortcuts.ts` 负责范围解析与冲突检测。菜单、按钮、工具条和快捷键调用同一命令入口，文件操作通过真实 Vault API 与 Document API 提交。
 
 设置版本为 `2`，快捷键按设备保存用户覆盖项。CodeMirror 与 DOM 事件分发共享绑定状态，中文输入组合、模态对话框、菜单与按键录制具有明确优先级。共享客户端边界继续遵循[共享客户端与增量同步架构](../../proposed/architecture/2026-12-03-client-and-sync-architecture.md)。
 
-`src-tauri/src/vault.rs` 保存 `.moni/vault.json` 和 SQLite 元数据，处理增量扫描、监视、身份校验与重新定位。`src-tauri/src/operations.rs` 通过事务日志连接文件系统与节点身份。`src/lib/documentStore.ts` 使用 IndexedDB 保留 Yjs 会话和待保存标记，并将确认后的正文写入真实 Markdown 文件。`src-tauri/src/cli.rs` 提供 `--verify-local-vault` 真实文件验收入口。
+`src-tauri/src/vault.rs` 保存 `.moninote/vault.json` 和 SQLite 元数据，处理增量扫描、监视、身份校验与重新定位。`src-tauri/src/operations.rs` 通过事务日志连接文件系统与节点身份。`src/lib/documentStore.ts` 使用 IndexedDB 保留 Yjs 会话和待保存标记，并将确认后的正文写入真实 Markdown 文件。`src-tauri/src/cli.rs` 提供 `--verify-local-vault` 真实文件验收入口。
 
 ## Alternatives considered
 
@@ -36,15 +36,15 @@ Status: implemented
 
 ## Consequences
 
-本地文件夹中的正文、附件、历史与文档 UUID 由同一个 Vault 管理。全局菜单统一处理文本输入、目录、链接、搜索结果和笔记信息栏，快捷键修改会同步影响菜单与工具提示。文件监视器忽略 `.moni` 内部事件，目录界面只应用增量变化。
+本地文件夹中的正文、附件、历史与文档 UUID 由同一个 Vault 管理。全局菜单统一处理文本输入、目录、链接、搜索结果和笔记信息栏，快捷键修改会同步影响菜单与工具提示。扫描与文件监视器忽略根目录的 `.moninote` 和 `.obsidian`，目录界面只应用增量变化，两个目录中的磁盘文件保持原样。
 
-实现需要同时维护路径授权、SQLite 事务、事务日志、Yjs 待保存状态和焦点范围。首次附件入库允许目标父目录尚未存在，路径检查会解析最近的已存在祖先。损坏的 `.moni` 或缺失 SQLite 会阻止写入，原型数据需要经过真实导出与重新读取校验。
+实现需要同时维护路径授权、SQLite 事务、事务日志、Yjs 待保存状态和焦点范围。首次附件入库允许目标父目录尚未存在，路径检查会解析最近的已存在祖先。损坏的 `.moninote` 或缺失 SQLite 会阻止写入，原型数据需要经过真实导出与重新读取校验。
 
 ## Testing
 
 - `npm run build` 通过。
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml` 通过。
 - `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` 通过。
-- `cargo run --manifest-path src-tauri/Cargo.toml -- --verify-local-vault .scratch` 使用真实目录通过新建、保存、外部修改、复制、重命名、移动、删除、恢复、附件、中断恢复、迁移、重新定位、幂等和设置持久化验收。
+- `cargo run --manifest-path src-tauri/Cargo.toml -- --verify-local-vault .scratch` 使用真实目录通过新建、保存、外部修改、复制、重命名、移动、删除、恢复、附件、中断恢复、迁移、重新定位、幂等和设置持久化验收，并覆盖旧 `.moni` 目录与回收站路径迁移、`.obsidian` 扫描过滤。
 - 真实页面验证了目录菜单、快捷键设置、冲突提示、自定义绑定持久化，以及修改后的 `Ctrl+Shift+D` 创建副本并打开正确文档。
 - Tauri 桌面客户端通过 `npm run dev:desktop` 启动并恢复工作区。

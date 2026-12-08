@@ -36,6 +36,10 @@ const ONBOARDING: [(&str, &str); 5] = [
     ),
 ];
 
+pub const INTERNAL_DIRECTORY: &str = ".moninote";
+const LEGACY_INTERNAL_DIRECTORY: &str = ".moni";
+const OBSIDIAN_DIRECTORY: &str = ".obsidian";
+
 const CREATE_META: &str =
     "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 const CREATE_NODES: &str = "CREATE TABLE IF NOT EXISTS nodes (
@@ -153,12 +157,58 @@ fn modified_nanos(metadata: &fs::Metadata) -> i64 {
         .unwrap_or(-1)
 }
 
+pub fn internal_path(root: &Path) -> PathBuf {
+    root.join(INTERNAL_DIRECTORY)
+}
+
+fn legacy_internal_path(root: &Path) -> PathBuf {
+    root.join(LEGACY_INTERNAL_DIRECTORY)
+}
+
+pub fn internal_path_for_read(root: &Path) -> PathBuf {
+    let current = internal_path(root);
+    let legacy = legacy_internal_path(root);
+    if !current.exists() && legacy.exists() {
+        legacy
+    } else {
+        current
+    }
+}
+
 fn database_path(root: &Path) -> PathBuf {
-    root.join(".moni").join("core.sqlite")
+    internal_path_for_read(root).join("core.sqlite")
 }
 
 fn manifest_path(root: &Path) -> PathBuf {
-    root.join(".moni").join("vault.json")
+    internal_path_for_read(root).join("vault.json")
+}
+
+fn has_vault_manifest(root: &Path) -> bool {
+    internal_path(root).join("vault.json").exists()
+        || legacy_internal_path(root).join("vault.json").exists()
+}
+
+fn migrate_internal_directory(root: &Path) -> CoreResult<()> {
+    let current = internal_path(root);
+    let legacy = legacy_internal_path(root);
+    if current.exists() && legacy.exists() {
+        return Err(format!(
+            "仓库同时包含 {} 与 {}，无法确定内部状态，请保留其中一份后再打开。",
+            current.display(),
+            legacy.display()
+        )
+        .into());
+    }
+    if legacy.exists() {
+        fs::rename(&legacy, &current).map_err(|error| {
+            format!(
+                "无法把仓库内部目录 {} 迁移为 {}：{error}",
+                legacy.display(),
+                current.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 fn has_table(database: &Connection, name: &str) -> CoreResult<bool> {
@@ -223,8 +273,7 @@ fn check_schema_version(database: &Connection) -> CoreResult<()> {
 /// 旧结构升级：先备份并校验备份，再在单个事务中升级并校验节点数量。
 fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
     let before = node_count(database)?;
-    let backup = root
-        .join(".moni")
+    let backup = internal_path(root)
         .join("backups")
         .join(format!("core-before-v{VAULT_SCHEMA_VERSION}.sqlite"));
     let quoted = backup.to_string_lossy().replace('\'', "''");
@@ -252,9 +301,63 @@ fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
     Ok(())
 }
 
-/// 打开仓库 SQLite。结构迁移只在这里、也就是仓库实际被打开时执行。
+fn migrate_internal_reference(value: &mut String) -> bool {
+    let Some(suffix) = value.strip_prefix(".moni/").map(str::to_string) else {
+        return false;
+    };
+    *value = format!("{INTERNAL_DIRECTORY}/{suffix}");
+    true
+}
+
+fn migrate_internal_references(root: &Path, database: &Connection) -> CoreResult<()> {
+    database.execute(
+        "UPDATE trash SET storage_path = '.moninote/' || substr(storage_path, 7) WHERE storage_path LIKE '.moni/%'",
+        [],
+    )?;
+    let directory = internal_path(root).join("journals");
+    if !directory.exists() {
+        return Ok(());
+    }
+    for entry in
+        fs::read_dir(&directory).map_err(|error| format!("无法读取事务日志目录：{error}"))?
+    {
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if path
+            .extension()
+            .map(|value| value != "json")
+            .unwrap_or(true)
+        {
+            continue;
+        }
+        let mut journal: JournalRecord = read_json(&path)?;
+        let mut changed = false;
+        match journal.kind.as_str() {
+            "delete" => {
+                if let Some(target) = &mut journal.target_path {
+                    changed |= migrate_internal_reference(target);
+                }
+            }
+            "restore" => {
+                if let Some(source) = &mut journal.source_path {
+                    changed |= migrate_internal_reference(source);
+                }
+            }
+            _ => {}
+        }
+        if let Some(entry) = &mut journal.trash_entry {
+            changed |= migrate_internal_reference(&mut entry.storage_path);
+        }
+        if changed {
+            write_json(&path, &journal)?;
+        }
+    }
+    Ok(())
+}
+
+/// 打开仓库 SQLite。内部目录与结构迁移只在这里、也就是仓库实际被打开时执行。
 pub fn connection(root: &Path) -> CoreResult<Connection> {
-    let internal = root.join(".moni");
+    migrate_internal_directory(root)?;
+    let internal = internal_path(root);
     for directory in ["staging", "trash", "journals", "backups"] {
         fs::create_dir_all(internal.join(directory))
             .map_err(|error| format!("无法创建仓库内部目录 {directory}：{error}"))?;
@@ -289,6 +392,7 @@ pub fn connection(root: &Path) -> CoreResult<Connection> {
             format!("仓库数据库 {} 是只读的，无法保存修改。", path.display()),
         ));
     }
+    migrate_internal_references(root, &database)?;
     // 全文索引是可以随时重建的派生数据，不属于结构版本，表在仓库打开时创建
     crate::search::ensure_index(&database)?;
     Ok(database)
@@ -468,8 +572,14 @@ fn is_temporary_write_dir(entry: &walkdir::DirEntry) -> bool {
             .starts_with(".atomicwrite")
 }
 
+fn is_vault_internal_dir_at_root(entry: &walkdir::DirEntry) -> bool {
+    entry.depth() == 1
+        && (entry.file_name() == INTERNAL_DIRECTORY
+            || entry.file_name() == LEGACY_INTERNAL_DIRECTORY)
+}
+
 /// 元数据优先的增量扫描。大小与修改时间都没有变化的文件不读取正文；
-/// 后代目录包含 `.moni/vault.json` 时停止摄取该分支。
+/// 后代目录包含当前或旧版仓库清单时停止摄取该分支。
 fn scan_flat(
     root: &Path,
     vault_id: &str,
@@ -484,14 +594,16 @@ fn scan_flat(
             if entry.depth() == 0 {
                 return true;
             }
-            if entry.depth() == 1 && entry.file_name() == ".moni" {
+            if entry.depth() == 1
+                && (entry.file_name() == INTERNAL_DIRECTORY
+                    || entry.file_name() == OBSIDIAN_DIRECTORY)
+            {
                 return false;
             }
             if is_temporary_write_dir(entry) {
                 return false;
             }
-            if entry.file_type().is_dir() && entry.path().join(".moni").join("vault.json").exists()
-            {
+            if entry.file_type().is_dir() && has_vault_manifest(entry.path()) {
                 nested_collector
                     .lock()
                     .expect("嵌套仓库记录锁已失效")
@@ -806,9 +918,14 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
 }
 
 pub fn validate_vault(root: &Path) -> CoreResult<VaultManifest> {
+    if internal_path(root).exists() && legacy_internal_path(root).exists() {
+        return Err(
+            "仓库同时包含 .moninote 与 .moni，无法确定内部状态，请保留其中一份后再打开。".into(),
+        );
+    }
     let path = manifest_path(root);
     if !path.exists() {
-        return Err("仓库缺少 .moni/vault.json。".into());
+        return Err("仓库缺少 .moninote/vault.json。".into());
     }
     let manifest: VaultManifest = read_json(&path)?;
     if manifest.version != 1 {
@@ -818,7 +935,7 @@ pub fn validate_vault(root: &Path) -> CoreResult<VaultManifest> {
         return Err("仓库元数据缺少身份或名称。".into());
     }
     if !database_path(root).exists() {
-        return Err("仓库缺少 .moni/core.sqlite，禁止重建为空数据库。".into());
+        return Err("仓库缺少 .moninote/core.sqlite，禁止重建为空数据库。".into());
     }
     Ok(manifest)
 }
@@ -826,6 +943,21 @@ pub fn validate_vault(root: &Path) -> CoreResult<VaultManifest> {
 pub fn inspect_vault_folder(root: &Path) -> CoreResult<VaultInspection> {
     let root = crate::storage::normalize_root(root)?;
     let root_path = root.to_string_lossy().to_string();
+    if internal_path(&root).exists() && legacy_internal_path(&root).exists() {
+        return Ok(VaultInspection {
+            name: root
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string()),
+            root_path,
+            state: "invalid".into(),
+            vault_id: None,
+            vault_type: None,
+            message: Some(
+                "仓库同时包含 .moninote 与 .moni，无法确定内部状态，请保留其中一份后再打开。"
+                    .into(),
+            ),
+        });
+    }
     let path = manifest_path(&root);
     if !path.exists() {
         return Ok(VaultInspection {
@@ -864,7 +996,7 @@ pub fn inspect_vault_folder(root: &Path) -> CoreResult<VaultInspection> {
                 vault_id: Some(manifest.id),
                 name: Some(manifest.name),
                 vault_type: Some(manifest.vault_type),
-                message: Some("仓库缺少 .moni/core.sqlite，禁止重建为空数据库。".into()),
+                message: Some("仓库缺少 .moninote/core.sqlite，禁止重建为空数据库。".into()),
             })
         }
         Ok(manifest) => Ok(VaultInspection {
@@ -1054,7 +1186,7 @@ fn probe_record(
         Ok(_) => {
             return (
                 "invalid".into(),
-                Some("目录中的仓库身份与最近记录不一致，请检查 .moni/vault.json。".into()),
+                Some("目录中的仓库身份与最近记录不一致，请检查 .moninote/vault.json。".into()),
             );
         }
         Err(error) => return ("invalid".into(), Some(error.message)),
@@ -1204,7 +1336,7 @@ pub fn activate_vault(
         }
     };
     if manifest.id != vault_id {
-        let message = "目录中的仓库身份与最近记录不一致，请检查 .moni/vault.json。";
+        let message = "目录中的仓库身份与最近记录不一致，请检查 .moninote/vault.json。";
         mark_availability(state, vault_id, "invalid", Some(message))?;
         return Err(CommandError::new("vault-invalid", message));
     }
@@ -1333,7 +1465,7 @@ fn scan_vault_unlocked(
         }
     };
     if manifest.id != vault_id {
-        let message = "目录中的仓库身份与最近记录不一致，请检查 .moni/vault.json。";
+        let message = "目录中的仓库身份与最近记录不一致，请检查 .moninote/vault.json。";
         mark_availability(state, vault_id, "invalid", Some(message))?;
         return Err(CommandError::new("vault-invalid", message));
     }
@@ -1513,11 +1645,12 @@ fn vault_is_open(state: &AppState, vault_id: &str) -> bool {
         .unwrap_or(false)
 }
 
-/// 判断监视事件是否需要触发扫描。`.moni` 内部与嵌套仓库分支内部的事件不参与；
+/// 判断监视事件是否需要触发扫描。内部目录、Obsidian 配置与嵌套仓库分支内部的事件不参与；
 /// 嵌套仓库根目录自身的事件（它被移入或移走）必须触发扫描，冲突状态才会随之出现或消失。
 fn watcher_event_is_relevant(
     result: &Result<notify::Event, notify::Error>,
     internal: &Path,
+    obsidian: &Path,
     nested: &[PathBuf],
 ) -> bool {
     let inside_nested = |path: &Path| {
@@ -1526,10 +1659,9 @@ fn watcher_event_is_relevant(
             .any(|root| path.starts_with(root) && path != root)
     };
     match result {
-        Ok(event) => event
-            .paths
-            .iter()
-            .any(|path| !path.starts_with(internal) && !inside_nested(path)),
+        Ok(event) => event.paths.iter().any(|path| {
+            !path.starts_with(internal) && !path.starts_with(obsidian) && !inside_nested(path)
+        }),
         Err(_) => true,
     }
 }
@@ -1560,7 +1692,8 @@ pub fn start_watcher(state: &Arc<AppState>, vault_id: &str, root_path: &str) -> 
     let vault_id = vault_id.to_string();
     let root_path = root_path.to_string();
     thread::spawn(move || {
-        let internal = Path::new(&root_path).join(".moni");
+        let internal = internal_path(Path::new(&root_path));
+        let obsidian = Path::new(&root_path).join(OBSIDIAN_DIRECTORY);
         while let Ok(first) = receiver.recv() {
             let nested = worker
                 .open
@@ -1568,9 +1701,9 @@ pub fn start_watcher(state: &Arc<AppState>, vault_id: &str, root_path: &str) -> 
                 .ok()
                 .and_then(|open| open.get(&vault_id).map(|entry| entry.nested_roots.clone()))
                 .unwrap_or_default();
-            let mut relevant = watcher_event_is_relevant(&first, &internal, &nested);
+            let mut relevant = watcher_event_is_relevant(&first, &internal, &obsidian, &nested);
             while let Ok(result) = receiver.recv_timeout(Duration::from_millis(160)) {
-                relevant |= watcher_event_is_relevant(&result, &internal, &nested);
+                relevant |= watcher_event_is_relevant(&result, &internal, &obsidian, &nested);
             }
             if !relevant {
                 continue;
@@ -1616,7 +1749,7 @@ fn new_manifest(name: &str, vault_type: VaultType) -> VaultManifest {
 
 fn initialize_vault(target: &Path, name: &str, vault_type: VaultType) -> CoreResult<VaultManifest> {
     let manifest = new_manifest(name, vault_type);
-    let internal = target.join(".moni");
+    let internal = internal_path(target);
     fs::create_dir_all(&internal)
         .map_err(|error| format!("无法创建 {}：{error}", internal.display()))?;
     write_json(&manifest_path(target), &manifest)?;
@@ -1893,17 +2026,14 @@ fn check_copy_source(source: &Path) -> CoreResult<()> {
         .follow_links(false)
         .into_iter()
         .filter_entry(|entry| {
-            !(entry.depth() == 1 && entry.file_name() == ".moni") && !is_temporary_write_dir(entry)
+            !is_vault_internal_dir_at_root(entry) && !is_temporary_write_dir(entry)
         })
     {
         let entry = entry.map_err(|error| format!("复制仓库时扫描失败：{error}"))?;
         if entry.file_type().is_symlink() {
             return Err(format!("仓库包含符号链接，无法复制：{}", entry.path().display()).into());
         }
-        if entry.file_type().is_dir()
-            && entry.depth() > 0
-            && entry.path().join(".moni").join("vault.json").exists()
-        {
+        if entry.file_type().is_dir() && entry.depth() > 0 && has_vault_manifest(entry.path()) {
             return Err(CommandError::with_details(
                 "vault-nested",
                 format!(
@@ -1918,13 +2048,13 @@ fn check_copy_source(source: &Path) -> CoreResult<()> {
     Ok(())
 }
 
-/// 复制用户文件。副本不包含 `.moni` 内部状态与原子写入的临时目录，源仓库事先经过 `check_copy_source`。
+/// 复制用户文件。副本不包含 `.moninote` 内部状态与原子写入的临时目录，源仓库事先经过 `check_copy_source`。
 fn copy_user_tree(source: &Path, target: &Path) -> CoreResult<()> {
     for entry in WalkDir::new(source)
         .follow_links(false)
         .into_iter()
         .filter_entry(|entry| {
-            !(entry.depth() == 1 && entry.file_name() == ".moni") && !is_temporary_write_dir(entry)
+            !is_vault_internal_dir_at_root(entry) && !is_temporary_write_dir(entry)
         })
     {
         let entry = entry.map_err(|error| format!("复制仓库时扫描失败：{error}"))?;
@@ -2277,7 +2407,7 @@ pub fn tree_revision(state: &AppState, vault_id: &str) -> CoreResult<i64> {
 }
 
 fn journal_path(root: &Path, operation_id: &str) -> PathBuf {
-    root.join(".moni").join("journals").join(format!(
+    internal_path(root).join("journals").join(format!(
         "{}.json",
         crate::storage::safe_file_name(operation_id)
     ))
@@ -2393,7 +2523,7 @@ pub fn apply_journal_in(
 }
 
 pub fn recover_journals(root: &Path) -> CoreResult<()> {
-    let directory = root.join(".moni").join("journals");
+    let directory = internal_path(root).join("journals");
     if !directory.exists() {
         return Ok(());
     }
@@ -2714,8 +2844,8 @@ fn write_legacy_document(
     let mut relative = PathBuf::new();
     for part in &document.path {
         let part = validate_name(part)?;
-        if part == ".moni" {
-            return Err("迁移路径不能使用内部目录 .moni。".into());
+        if part == ".moninote" {
+            return Err("迁移路径不能使用内部目录 .moninote。".into());
         }
         relative.push(part);
     }
@@ -2742,7 +2872,7 @@ fn write_legacy_document(
     Ok(LegacyWrite::Written(relative))
 }
 
-/// 原型内容迁移：目标通过重复与嵌套检查后写入真实 Markdown 与 `.moni` 元数据，
+/// 原型内容迁移：目标通过重复与嵌套检查后写入真实 Markdown 与 `.moninote` 元数据，
 /// 完成后重新读取校验文档数量、路径、正文与附件引用并生成报告。重复执行不会产生重复仓库或文档。
 pub fn migrate_legacy_vault(
     state: &Arc<AppState>,

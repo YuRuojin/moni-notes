@@ -14,7 +14,7 @@ Status: implemented
 
 左侧栏直接平铺 Vault 根节点。`src/components/FileTree.tsx` 只生成 Vault 与文档节点，不再生成空间分组。工作区偏好加载时清理旧的分组展开标识，Vault 身份、文档 UUID 和目录身份不变。
 
-新建或初始化本地文件夹默认创建个人 Vault。选择团队服务器后，`src-tauri/src/vault.rs` 将团队属性原子写入 `.moni/vault.json`，设置中的 `SyncProfile` 保存 `teamId`。离线、暂停同步、关闭仓库与重新挂载都保留团队身份。
+新建或初始化本地文件夹默认创建个人 Vault。选择团队服务器后，`src-tauri/src/vault.rs` 将团队属性原子写入 `.moninote/vault.json`，设置中的 `SyncProfile` 保存 `teamId`。离线、暂停同步、关闭仓库与重新挂载都保留团队身份。
 
 仓库名称只用于显示。`src/components/SettingsView.tsx` 允许个人 Vault 关联团队服务器，并要求团队同步填写团队标识；团队 Vault 的离线选项不会解除团队关联。完整规则见[仓库身份与悬浮界面契约 PRD](../../../../docs/prds/008-workspace-identity-and-overlay-contracts.md)。
 
@@ -30,7 +30,7 @@ Status: implemented
 
 ### 完全删除 Vault 的内部类型
 
-删除类型可以让本地文件夹模型更加统一。已有 `.moni` 数据、文档访问与团队同步仍需要识别团队边界，因此保留内部类型与团队标识，界面不再要求创建时选择空间。
+删除类型可以让本地文件夹模型更加统一。已有 `.moninote` 数据、文档访问与团队同步仍需要识别团队边界，因此保留内部类型与团队标识，界面不再要求创建时选择空间。
 
 ## Consequences
 

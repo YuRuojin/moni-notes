@@ -208,7 +208,7 @@ pub struct PassOutcome {
 }
 
 fn profile_path(root: &Path) -> PathBuf {
-    root.join(".moni").join("sync.json")
+    vault::internal_path_for_read(root).join("sync.json")
 }
 
 fn mode_from_text(value: Option<&str>) -> SyncMode {
@@ -365,7 +365,7 @@ fn enqueue_baseline(database: &mut Connection, root: &Path, vault_id: &str) -> C
     Ok(())
 }
 
-/// 保存同步配置并写入仓库自己的 `.moni/sync.json`。
+/// 保存同步配置并写入仓库自己的 `.moninote/sync.json`。
 pub fn save_profile(
     state: &Arc<AppState>,
     vault_id: &str,
@@ -815,7 +815,7 @@ fn apply_remove(
         return Ok(ApplyOutcome::Conflict(message));
     }
     let trash_id = uuid::Uuid::new_v4().to_string();
-    let storage_path = format!(".moni/trash/{trash_id}");
+    let storage_path = format!("{}/trash/{trash_id}", vault::INTERNAL_DIRECTORY);
     let record = JournalRecord {
         operation_id: operation.operation_id.clone(),
         kind: "delete".into(),
