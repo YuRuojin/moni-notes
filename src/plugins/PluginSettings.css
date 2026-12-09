@@ -14,10 +14,12 @@
   align-items: center;
 }
 
+/* 说明文字与设置页其它说明保持同一字号与行高 */
 .plugin-settings-note {
   margin: 0;
   color: var(--animal-text-color-secondary);
-  line-height: 1.7;
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .plugin-settings-error,

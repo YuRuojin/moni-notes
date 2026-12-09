@@ -216,8 +216,8 @@ await cdp.waitFor("!document.querySelector('[data-plugin-view=\"counter\"]')", '
 
 const active = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.sessionBoot(null).then((snapshot) => snapshot.active))()`);
 assert.ok(active);
-await clickText(cdp, '.settings-nav-item', '外部 Agent');
-await cdp.waitFor("document.querySelector('.mcp-settings')", '外部 Agent 设置');
+await clickText(cdp, '.settings-nav-item', '智能体接入');
+await cdp.waitFor("document.querySelector('.mcp-settings')", '智能体接入设置');
 await setSwitch(cdp, '[aria-labelledby="mcp-enabled-label"]', true);
 await setSwitch(cdp, '[aria-labelledby="mcp-plugins-label"]', true);
 await setSwitch(cdp, `[aria-label="读取 ${active.vault.name}"]`, true);

@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { Cloud, Database, Files, Keyboard, Loader2, Palette, Pencil, Puzzle } from 'lucide-react';
+import { Bot, Cloud, Database, Files, Keyboard, Loader2, Palette, Pencil, Puzzle } from 'lucide-react';
 import dayjs from 'dayjs';
 import { motion } from 'motion/react';
 import './SettingsView.css';
@@ -28,7 +28,7 @@ const sections = [
   { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
   { key: 'shortcuts' as const, label: '快捷键', icon: <Keyboard size={18} /> },
   { key: 'plugins' as const, label: '插件', icon: <Puzzle size={18} /> },
-  { key: 'agent' as const, label: '外部 Agent', icon: <Puzzle size={18} /> },
+  { key: 'agent' as const, label: '智能体接入', icon: <Bot size={18} /> },
   { key: 'data' as const, label: '数据', icon: <Database size={18} /> },
   { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
@@ -324,7 +324,7 @@ function SyncSection({ vault }: { vault: Vault }) {
           aria-label="同步方式"
         />
       </SettingRow>
-      <SettingRow title="同步时机" description={policyText}>
+      <SettingRow title="同步时机">
         <AnimatedSelect
           value={draft.policy}
           onChange={(policy) => updateDraft({ policy: policy as SyncPolicy })}
@@ -490,13 +490,13 @@ export function SettingsView({ vault }: SettingsViewProps) {
           ) : null}
           {section === 'plugins' ? (
             <>
-              <SectionHeading title="本地插件" description="导入目录或 ZIP 插件，管理启用状态与卸载。插件权限和扩展内容以清单为准。" />
+              <SectionHeading title="插件" description="导入目录或 ZIP 插件，管理启用状态与卸载。插件权限和扩展内容以清单为准。" />
               <PluginSettings />
             </>
           ) : null}
           {section === 'agent' ? (
             <>
-              <SectionHeading title="外部 Agent 与 MCP" description="让外部 Agent 操作获得授权的笔记，并创作、安装和管理个性化插件。" />
+              <SectionHeading title="智能体接入" description="通过 MCP 让外部智能体读写获得授权的笔记。" />
               <McpSettings />
             </>
           ) : null}

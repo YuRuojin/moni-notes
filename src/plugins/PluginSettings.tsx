@@ -96,7 +96,7 @@ export function PluginSettings() {
       </div>
       <p className="plugin-settings-note">插件逻辑在独立 Worker 中运行，视图使用 sandbox iframe。禁用插件会撤销它的命令、主题和视图，不会修改仓库正文。</p>
       {error ? <div className="plugin-settings-error" role="alert">{error}</div> : null}
-      {loading ? <p>正在读取本地插件……</p> : plugins.length === 0 ? (
+      {loading ? <p className="plugin-settings-note">正在读取本地插件……</p> : plugins.length === 0 ? (
         <NoData size="small" variant="simple" icon={<Puzzle size={36} />} title="还没有本地插件" description="导入包含 manifest.json 的目录或 ZIP 包。插件只获得清单中声明并经宿主支持的能力。" />
       ) : (
         <div className="plugin-list">
