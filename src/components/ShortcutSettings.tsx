@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Button, Input } from 'animal-island-ui';
 import { Keyboard, RotateCcw, Search, X } from 'lucide-react';
-import { bindingsFor, commandBus, commandDefinitions, fixedTextShortcuts, type CommandId } from '../commands/registry';
+import { bindingsFor, commandBus, getCommandsVersion, listCommandDefinitions, subscribeCommands, fixedTextShortcuts, type CommandId } from '../commands/registry';
 import { findBindingConflict, normalizeKeyEvent, validateBinding } from '../commands/shortcuts';
 import type { AppSettings } from '../settings/model';
 import './ShortcutSettings.css';
@@ -24,11 +24,12 @@ export function ShortcutSettings({ settings, onChange }: { settings: AppSettings
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const commands = useMemo(() => commandDefinitions.filter((definition) => {
+  const commandsVersion = useSyncExternalStore(subscribeCommands, getCommandsVersion);
+  const commands = useMemo(() => listCommandDefinitions().filter((definition) => {
     if (!definition.editable || definition.id.startsWith('shortcut.')) return false;
     const normalized = query.trim().toLocaleLowerCase();
     return !normalized || definition.label.toLocaleLowerCase().includes(normalized) || definition.id.toLocaleLowerCase().includes(normalized) || bindingsFor(settings, definition.id).some((binding) => binding.toLocaleLowerCase().includes(normalized));
-  }), [query, settings]);
+  }), [query, settings, commandsVersion]);
 
   useEffect(() => {
     const handle = (event: Event) => {

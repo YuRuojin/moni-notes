@@ -1,0 +1,28 @@
+.plugin-view {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--animal-border-color-light);
+}
+
+.plugin-view-title {
+  font-size: 12px;
+}
+
+.plugin-frame {
+  width: 100%;
+  height: 150px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+}
+
+.plugin-view-error {
+  margin: 0;
+  color: var(--animal-error-color);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

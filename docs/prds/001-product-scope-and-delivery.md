@@ -1,7 +1,7 @@
 # PRD-001：产品范围与交付阶段
 
 Status: accepted
-Updated: 2026-12-05
+Updated: 2026-12-09
 
 ## 产品目标
 
@@ -39,9 +39,9 @@ Windows、Android、Linux 和 macOS 使用 Tauri 2 外壳。HarmonyOS 使用 Ark
 | 编辑器 | CodeMirror 6、Lezer | 增量解析、实时装饰、输入和选区 |
 | 文档会话 | Yjs、`y-codemirror.next` | 本地文档状态、修订、撤销和网络更新 |
 | 本地核心 | Rust、SQLite、`yrs` | 文件、索引、历史、附件和同步 |
-| 同步服务 | Rust、Axum、WebSocket、SQLite WAL | 更新入库、设备配对、附件和权限 |
+| 同步服务 | Rust、Tokio、WebSocket、SQLite WAL | 更新入库、设备配对、附件和权限 |
 | 发布渲染 | `unified`、`remark-gfm`、`rehype` | Web、Wiki、导出和 MCP 内容处理 |
-| 动效与主题 | Motion、CSS Variables、CSS Modules | 界面动画、设计令牌和主题隔离 |
+| 动效与主题 | Motion、CSS Variables、作用域样式 | 界面动画、设计令牌和主题隔离 |
 | 插件 | Web Worker、沙箱 iframe、JSON-RPC | 逻辑、视图和权限隔离 |
 | MCP | 官方 TypeScript SDK v2 | `stdio` 与 Streamable HTTP |
 
@@ -66,7 +66,7 @@ Vault 与设备会话的详细规则见 [PRD-002](002-workspace-vault-and-access
 - `INV-003` SQLite 搜索与链接索引可以从 Vault 重建；CRDT 状态、历史和权限元数据必须进入备份。
 - `INV-004` 每个 Vault 只有一个主要同步目标，备份适配器使用独立任务。
 - `INV-005` 外部文档内容修改携带 `vaultId`、`documentId`、`baseRevision` 和 `operationId`；目录结构修改携带 `vaultId`、`targetId`、`baseTreeRevision` 和 `operationId`。
-- `INV-006` 修订号不匹配、数据校验失败和存储失败必须中止提交并报告错误，禁止静默覆盖或跳过。
+- `INV-006` 目录结构修订不匹配、数据校验失败和存储失败必须中止提交并报告错误，禁止静默覆盖或跳过。正文 CRDT 增量更新可以在并发修订上合并，`baseRevision` 记录更新来源，服务器为合并结果分配单调递增的修订号。
 - `INV-007` 任意两个 Vault 根目录禁止互相嵌套。
 - `INV-008` 公开页面读取指定发布修订，禁止直接公开实时草稿。
 

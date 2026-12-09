@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> 工作区聚合与团队身份的规则由本文记录；窗口中的仓库数量、启动器与启动性能由[单仓库窗口、启动器与启动性能边界](2026-12-05-single-vault-launcher-and-startup.md)约束。
+> 平铺展示已由[单仓库窗口、启动器与启动性能边界](2026-12-05-single-vault-launcher-and-startup.md)取代。本文只保留仓库身份与团队关联规则。
 
 ## Problem
 
@@ -12,7 +12,6 @@ Status: implemented
 
 ## Decision
 
-左侧栏直接平铺 Vault 根节点。`src/components/FileTree.tsx` 只生成 Vault 与文档节点，不再生成空间分组。工作区偏好加载时清理旧的分组展开标识，Vault 身份、文档 UUID 和目录身份不变。
 
 新建或初始化本地文件夹默认创建个人 Vault。选择团队服务器后，`src-tauri/src/vault.rs` 将团队属性原子写入 `.moninote/vault.json`，设置中的 `SyncProfile` 保存 `teamId`。离线、暂停同步、关闭仓库与重新挂载都保留团队身份。
 
@@ -34,7 +33,7 @@ Status: implemented
 
 ## Consequences
 
-工作区减少一层导航，创建本地仓库只需要名称与目录。团队关联仍然需要稳定的团队身份，离线缓存与团队权限不会混淆。旧的分组展开状态会在加载时清理。
+创建本地仓库只需要名称与目录。团队关联仍然需要稳定的团队身份，离线缓存与团队权限不会混淆。
 
 团队关联与解除关联具有不同的数据影响。当前实现提供团队关联，退出团队仍需遵循独立的权限与缓存清理流程，不能通过切换离线模式代替。
 
@@ -43,4 +42,4 @@ Status: implemented
 - `npm run build` 通过。
 - `cargo fmt --check --manifest-path src-tauri/Cargo.toml` 与 `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` 通过。
 - `cargo run --manifest-path src-tauri/Cargo.toml -- --verify-local-vault .scratch` 验证团队身份写入、离线重挂载保留以及全部既有真实文件场景。
-- 真实页面检查平铺仓库列表和团队同步设置。
+- 真实页面检查单仓库窗口和团队同步设置。

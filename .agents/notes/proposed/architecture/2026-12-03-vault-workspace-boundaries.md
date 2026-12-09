@@ -2,8 +2,7 @@
 
 Status: proposed
 
-> Vault 数据隔离与聚合规则继续有效；平铺展示和团队身份规则由[平铺仓库工作区与稳定团队身份](../../implemented/architecture/2026-12-05-flat-vault-workspace.md)补充。
-> 窗口展示、启动器和切换规则由[单仓库窗口、启动器与启动性能边界](../../implemented/architecture/2026-12-05-single-vault-launcher-and-startup.md)约束；Vault 数据、权限和同步隔离继续有效。
+> 多 Vault 聚合展示与统一目录提案已由[单仓库窗口、启动器与启动性能边界](../../implemented/architecture/2026-12-05-single-vault-launcher-and-startup.md)取代。Vault 数据、权限和同步隔离仍然有效，团队身份规则见[稳定团队身份](../../implemented/architecture/2026-12-05-flat-vault-workspace.md)。
 
 ## Problem
 

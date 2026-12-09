@@ -1,7 +1,7 @@
-import type { DocumentAnalysis, WikiRenameResult } from './analysisTypes';
+import type { DocumentAnalysis } from './analysisTypes';
 
 type Pending = {
-  resolve: (value: DocumentAnalysis | WikiRenameResult[]) => void;
+  resolve: (value: DocumentAnalysis) => void;
   reject: (error: Error) => void;
 };
 
@@ -16,15 +16,13 @@ class MarkdownWorker {
     if (this.worker) return this.worker;
     const worker = new Worker(new URL('../workers/markdownAnalysis.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event) => {
-      const response = event.data;
-      const pending = this.pending.get(response.id);
+      const pending = this.pending.get(event.data.id);
       if (!pending) return;
-      this.pending.delete(response.id);
-      pending.resolve(response.type === 'analyze' ? response.analysis : response.results);
+      this.pending.delete(event.data.id);
+      pending.resolve(event.data.analysis);
     };
     worker.onerror = (event) => {
-      const error = new Error(event.message || 'Markdown 分析 Worker 运行失败。');
-      this.fail(error);
+      this.fail(new Error(event.message || 'Markdown 分析 Worker 运行失败。'));
     };
     this.worker = worker;
     return worker;
@@ -37,16 +35,12 @@ class MarkdownWorker {
     this.worker = null;
   }
 
-  private request<T>(type: 'analyze' | 'rename', payload: Record<string, unknown>): Promise<T> {
+  private analyze(source: string): Promise<DocumentAnalysis> {
     const id = ++this.requestId;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (value: DocumentAnalysis | WikiRenameResult[]) => void, reject });
-      this.ensure().postMessage({ id, type, ...payload });
+    return new Promise<DocumentAnalysis>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ensure().postMessage({ id, type: 'analyze', source });
     });
-  }
-
-  analyze(source: string) {
-    return this.request<DocumentAnalysis>('analyze', { source });
   }
 
   analyzeDocument(noteId: string, source: string, revision: number) {
@@ -58,10 +52,6 @@ class MarkdownWorker {
       if (this.cache.size > 200) this.cache.delete(this.cache.keys().next().value ?? '');
       return analysis;
     });
-  }
-
-  renameWikiLinks(documents: { noteId: string; source: string }[], oldName: string, newName: string) {
-    return this.request<WikiRenameResult[]>('rename', { documents, oldName, newName });
   }
 
   release() {

@@ -1,6 +1,6 @@
 import { cloneElement, isValidElement, useEffect, useId, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react';
 import { Button, Input, Scrollbar, Switch } from 'animal-island-ui';
-import { Cloud, Database, Files, Keyboard, Loader2, Palette, Pencil } from 'lucide-react';
+import { Cloud, Database, Files, Keyboard, Loader2, Palette, Pencil, Puzzle } from 'lucide-react';
 import dayjs from 'dayjs';
 import { motion } from 'motion/react';
 import './SettingsView.css';
@@ -9,6 +9,7 @@ import { ShortcutSettings } from './ShortcutSettings';
 import { useApp } from '../app/AppContext';
 import { motionInitial, motionTransition } from '../app/motion';
 import { syncBadge } from '../app/SyncBadge';
+import { PluginSettings } from '../plugins/PluginSettings';
 import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
 import { showNotice } from '../lib/notify';
 import { failureMessage, onSyncChanged, vaultApi } from '../lib/vaultApi';
@@ -23,6 +24,7 @@ const sections = [
   { key: 'files' as const, label: '文件与链接', icon: <Files size={18} /> },
   { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
   { key: 'shortcuts' as const, label: '快捷键', icon: <Keyboard size={18} /> },
+  { key: 'plugins' as const, label: '插件', icon: <Puzzle size={18} /> },
   { key: 'data' as const, label: '数据', icon: <Database size={18} /> },
   { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
@@ -188,8 +190,7 @@ function SyncSection({ vault }: { vault: Vault }) {
       const state = await vaultApi.saveSyncProfile(vaultId, next);
       const reloaded = await vaultApi.syncProfile(vaultId);
       setProfile(reloaded.profile);
-      // 草稿中尚未保存的服务器字段保持不变，只同步已经生效的同步时机与暂停状态
-      setDraft((current) => (current ? { ...current, policy: reloaded.profile.policy, paused: reloaded.profile.paused } : reloaded.profile));
+      setDraft(reloaded.profile);
       setState(state);
       // 团队同步会把仓库标记为团队仓库，最近列表随之刷新
       await refreshSession();
@@ -299,7 +300,7 @@ function SyncSection({ vault }: { vault: Vault }) {
       <SettingRow title="服务器地址" description="例如 wss://notes.example.com/sync">
         <Input value={draft.serverUrl} onChange={(event) => updateDraft({ serverUrl: event.target.value })} placeholder="wss://notes.example.com/sync" disabled={!network} />
       </SettingRow>
-      <SettingRow title="配对码" description="服务器第一次登记这台设备时核对的配对信息，保存在这个仓库的同步配置中。">
+      <SettingRow title="配对码" description="已保存的配对信息不会回传到页面；留空并保存会沿用当前仓库已有的配对信息。">
         <Input type="password" autoComplete="off" value={draft.token} onChange={(event) => updateDraft({ token: event.target.value })} placeholder="服务器配对码" disabled={!network} />
       </SettingRow>
       {draft.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份保存在仓库中，离线或暂停同步不会清除。"><Input value={draft.teamId} onChange={(event) => updateDraft({ teamId: event.target.value })} placeholder="团队标识" /></SettingRow> : null}
@@ -433,6 +434,12 @@ export function SettingsView({ vault }: SettingsViewProps) {
             <>
               <SectionHeading title="快捷键" description="查看、录制和恢复应用命令绑定。" />
               <ShortcutSettings settings={settings} onChange={(next) => updateSettings(() => next)} />
+            </>
+          ) : null}
+          {section === 'plugins' ? (
+            <>
+              <SectionHeading title="本地插件" description="导入目录或 ZIP 插件，管理启用状态与卸载。插件权限和扩展内容以清单为准。" />
+              <PluginSettings />
             </>
           ) : null}
           {section === 'data' ? <DataSection /> : null}

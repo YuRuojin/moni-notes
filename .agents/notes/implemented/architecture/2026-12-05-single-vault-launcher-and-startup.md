@@ -110,6 +110,6 @@ Status: implemented
 ## Testing
 
 - `cargo run --manifest-path src-tauri/Cargo.toml -- --verify-local-vault .scratch` 在真实目录中验证设备会话升级、新手内容、嵌套防护、快照恢复、元数据扫描（包括原子写入进行期间的扫描）、文件事务、附件、中断恢复、迁移、重新定位、幂等、设置持久化、全文搜索与真实 WebSocket 同步。
-- 开发客户端与发布客户端分别运行场景一到十，覆盖启动器首次启动、单仓库切换、多窗口、嵌套防护、仓库不可用、启动加载失败与启动抓帧核对。
-- 性能报告使用真实语料（10000 篇 Markdown、100 MB 正文、1000 个附件、100 条最近记录）与真实同步服务器，冷启动、热启动、切换、返回启动器与正文输入按 PRD-006 的指标统计分位数，首次打开全新仓库的全量扫描单独记录。
+- 真实 Tauri 客户端使用隔离配置执行启动器、仓库恢复、正文编辑保存、搜索、快速切换、低负载与本地插件流程，插件流程覆盖导入、Worker 命令、权限拒绝、sandbox 视图、主题、启停、重启恢复与卸载。
+- 标准性能语料仍为 10000 篇 Markdown、100 MB 正文、1000 个附件与 100 条最近记录；本次重构没有生成符合 PRD-006 分位数要求的性能报告，不能把功能验收当作性能验收。
 - `npm run build`、`npm run build:desktop`、`cargo fmt --check`、`cargo clippy -- -D warnings` 与 `git diff --check` 通过。

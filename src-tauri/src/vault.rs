@@ -1,3 +1,4 @@
+use crate::documents;
 use crate::model::*;
 use crate::storage::{
     atomic_write, ensure_within, now, path_from_unix, path_identity_key, path_to_unix, read_json,
@@ -93,6 +94,11 @@ CREATE TABLE IF NOT EXISTS conflicts (
     remote_revision INTEGER NOT NULL,
     payload_json TEXT NOT NULL,
     created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS document_states (
+    document_id TEXT PRIMARY KEY,
+    state BLOB NOT NULL,
+    state_vector BLOB NOT NULL
 );";
 const UPGRADE_NODES: &str = "
 ALTER TABLE nodes ADD COLUMN file_size INTEGER NOT NULL DEFAULT -1;
@@ -262,17 +268,15 @@ fn node_count(database: &Connection) -> CoreResult<i64> {
 /// 仓库数据库的结构版本必须等于当前客户端支持的版本；更高的版本来自更新版本的客户端。
 fn check_schema_version(database: &Connection) -> CoreResult<()> {
     match schema_version(database)? {
-        Some(VAULT_SCHEMA_VERSION) | None => Ok(()),
-        Some(version) => Err(CommandError::new(
+        Some(version) if version > VAULT_SCHEMA_VERSION => Err(CommandError::new(
             "vault-incompatible",
             format!("仓库数据库结构版本 {version} 高于当前客户端支持的版本，请升级客户端。"),
         )),
+        _ => Ok(()),
     }
 }
 
-/// 旧结构升级：先备份并校验备份，再在单个事务中升级并校验节点数量。
-fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
-    let before = node_count(database)?;
+fn backup_database(root: &Path, database: &Connection) -> CoreResult<()> {
     let backup = internal_path(root)
         .join("backups")
         .join(format!("core-before-v{VAULT_SCHEMA_VERSION}.sqlite"));
@@ -280,9 +284,16 @@ fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
     database.execute(&format!("VACUUM INTO '{quoted}'"), [])?;
     let copy = Connection::open(&backup)
         .map_err(|error| format!("无法打开 SQLite 备份 {}：{error}", backup.display()))?;
-    if node_count(&copy)? != before {
+    if node_count(&copy)? != node_count(database)? {
         return Err("SQLite 备份校验失败：备份中的节点数量不一致。".into());
     }
+    Ok(())
+}
+
+/// 旧结构升级：先备份并校验备份，再在单个事务中升级并校验节点数量。
+fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
+    let before = node_count(database)?;
+    backup_database(root, database)?;
     let transaction = database.transaction()?;
     transaction.execute_batch(UPGRADE_NODES)?;
     transaction.execute_batch(CREATE_COMMON)?;
@@ -298,6 +309,17 @@ fn upgrade_v1(root: &Path, database: &mut Connection) -> CoreResult<()> {
     if node_count(database)? != before {
         return Err("SQLite 结构升级后的节点数量校验失败。".into());
     }
+    Ok(())
+}
+
+fn upgrade_v2(root: &Path, database: &mut Connection) -> CoreResult<()> {
+    backup_database(root, database)?;
+    let transaction = database.transaction()?;
+    transaction.execute_batch(CREATE_COMMON)?;
+    set_schema_version(&transaction, VAULT_SCHEMA_VERSION)?;
+    transaction
+        .commit()
+        .map_err(|error| format!("无法提交 CRDT 状态表升级事务：{error}"))?;
     Ok(())
 }
 
@@ -380,10 +402,19 @@ pub fn connection(root: &Path) -> CoreResult<Connection> {
         transaction
             .commit()
             .map_err(|error| format!("无法初始化仓库数据库：{error}"))?;
-    } else if schema_version(&database)?.is_none() {
-        upgrade_v1(root, &mut database)?;
     } else {
-        check_schema_version(&database)?;
+        match schema_version(&database)? {
+            None => upgrade_v1(root, &mut database)?,
+            Some(2) => upgrade_v2(root, &mut database)?,
+            Some(VAULT_SCHEMA_VERSION) => {}
+            Some(version) if version > VAULT_SCHEMA_VERSION => check_schema_version(&database)?,
+            Some(version) => {
+                return Err(CommandError::new(
+                    "vault-incompatible",
+                    format!("仓库数据库结构版本 {version} 没有可用的升级路径。"),
+                ));
+            }
+        }
     }
     // SQLite 在文件无法写入时会以只读方式打开；仓库必须可以保存修改，这里直接报告
     if database.is_readonly("main")? {
@@ -865,6 +896,9 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
     }
     let mut operations = Vec::new();
     for (document_id, content, revision, updated_at, external) in changed_documents {
+        let state = read_document_state(&transaction, document_id)?;
+        let document = documents::replace_content(state.as_deref(), content, content)?;
+        write_document_state(&transaction, document_id, &document)?;
         transaction
             .execute(
                 "INSERT OR IGNORE INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -881,14 +915,14 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
                 ],
             )
             .map_err(|error| format!("无法保存文档历史：{error}"))?;
-        // 外部编辑器修改的笔记进入发送队列；本地操作与首次索引由各自的命令负责入队
+        // 外部编辑器修改转换为同一文档的增量更新；首次索引只建立 CRDT 基线
         if network && *external {
             let path = flat
                 .iter()
                 .find(|item| item.node.id == *document_id)
                 .map(|item| item.node.path.as_str())
                 .ok_or_else(|| format!("扫描结果缺少文档 {document_id} 的路径。"))?;
-            operations.push(SyncOperation::put(
+            operations.push(SyncOperation::update(
                 &format!("{operation_id}:external:{document_id}"),
                 vault_id,
                 DocumentPut {
@@ -899,6 +933,7 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
                     content,
                     updated_at,
                 },
+                document.update,
             ));
         }
     }
@@ -1666,7 +1701,23 @@ fn watcher_event_is_relevant(
     }
 }
 
-/// 为已在窗口中打开的仓库启动文件监视器。事件到达后执行增量扫描，嵌套仓库分支不参与。
+fn vault_should_watch(state: &AppState, vault_id: &str) -> bool {
+    if vault_is_open(state, vault_id) {
+        return true;
+    }
+    let Some(record) = state
+        .session()
+        .ok()
+        .and_then(|session| session.record(vault_id).cloned())
+    else {
+        return false;
+    };
+    sync::load_profile(state, Path::new(&record.root_path), &record, false).is_ok_and(|profile| {
+        profile.network_enabled() && !profile.paused && profile.policy == SyncPolicy::Background
+    })
+}
+
+/// 为活动仓库或启用后台同步的仓库启动文件监视器。事件到达后执行增量扫描，嵌套仓库分支不参与。
 pub fn start_watcher(state: &Arc<AppState>, vault_id: &str, root_path: &str) -> CoreResult<()> {
     let mut watchers = state
         .watchers
@@ -1708,7 +1759,7 @@ pub fn start_watcher(state: &Arc<AppState>, vault_id: &str, root_path: &str) -> 
             if !relevant {
                 continue;
             }
-            if !vault_is_open(&worker, &vault_id) {
+            if !vault_should_watch(&worker, &vault_id) {
                 break;
             }
             if let Err(error) = scan_and_emit(&worker, &vault_id, None) {
@@ -2219,7 +2270,21 @@ fn detach_window(state: &AppState, vault_id: &str, window: &str) -> CoreResult<b
         }
     };
     if emptied {
-        stop_watcher(state, vault_id)?;
+        let record = state.session()?.record(vault_id).cloned();
+        let keep_watching = match record {
+            Some(record) => {
+                let root = PathBuf::from(&record.root_path);
+                sync::load_profile(state, &root, &record, false).is_ok_and(|profile| {
+                    profile.network_enabled()
+                        && !profile.paused
+                        && profile.policy == SyncPolicy::Background
+                })
+            }
+            None => false,
+        };
+        if !keep_watching {
+            stop_watcher(state, vault_id)?;
+        }
     }
     Ok(emptied)
 }
@@ -2259,6 +2324,11 @@ pub fn close_all(state: &AppState) -> CoreResult<()> {
     for window in windows {
         window_closed(state, &window)?;
     }
+    state
+        .watchers
+        .lock()
+        .map_err(|_| "文件监视器锁已失效。".to_string())?
+        .clear();
     Ok(())
 }
 
@@ -2551,8 +2621,9 @@ pub fn recover_journals(root: &Path) -> CoreResult<()> {
                 .transpose()?
                 .map(|path| path.exists())
                 .unwrap_or(false);
+            let mut file_committed = journal.phase == "fileCommitted";
             if journal.phase == "prepared" {
-                let file_committed = match journal.kind.as_str() {
+                file_committed = match journal.kind.as_str() {
                     "rename" | "move" | "delete" => !source_exists && target_exists,
                     _ => target_exists,
                 };
@@ -2560,6 +2631,12 @@ pub fn recover_journals(root: &Path) -> CoreResult<()> {
                     fs::remove_file(&path)
                         .map_err(|error| format!("无法清理未执行的事务日志：{error}"))?;
                     continue;
+                }
+            }
+            if file_committed {
+                for change in &journal.document_changes {
+                    let target = path_from_unix(root, &change.path)?;
+                    atomic_write(&target, change.after.as_bytes())?;
                 }
             }
             let mut database = connection(root)?;
@@ -2598,26 +2675,69 @@ pub fn list_trash(root: &Path, vault_id: &str) -> CoreResult<Vec<TrashEntry>> {
     Ok(result)
 }
 
+fn read_document_state(database: &Connection, document_id: &str) -> CoreResult<Option<Vec<u8>>> {
+    database
+        .query_row(
+            "SELECT state FROM document_states WHERE document_id = ?1",
+            params![document_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(Into::into)
+}
+
+pub fn document_state(database: &Connection, document_id: &str) -> CoreResult<Option<Vec<u8>>> {
+    read_document_state(database, document_id)
+}
+
+pub fn write_document_state(
+    database: &Connection,
+    document_id: &str,
+    document: &documents::MaterializedDocument,
+) -> CoreResult<()> {
+    database.execute(
+        "INSERT OR REPLACE INTO document_states (document_id, state, state_vector) VALUES (?1, ?2, ?3)",
+        params![document_id, document.state, document.state_vector],
+    )?;
+    Ok(())
+}
+
+fn materialize_document(
+    database: &mut Connection,
+    document_id: &str,
+    baseline: &str,
+) -> CoreResult<documents::MaterializedDocument> {
+    let state = read_document_state(database, document_id)?;
+    let document = documents::apply_updates(state.as_deref(), baseline, &[])?;
+    if state.is_none() {
+        write_document_state(database, document_id, &document)?;
+    }
+    Ok(document)
+}
+
 pub fn read_document(
     state: &AppState,
     vault_id: &str,
     document_id: &str,
 ) -> CoreResult<DocumentSnapshot> {
     let root = vault_root(state, vault_id)?;
-    let database = connection(&root)?;
+    let mut database = connection(&root)?;
     let note = node_by_id(&database, vault_id, document_id)?;
     if note.kind != NodeKind::Note {
         return Err("目标不是 Markdown 笔记。".into());
     }
     let path = path_from_unix(&root, &note.path)?;
     ensure_within(&root, &path)?;
-    let content = fs::read_to_string(&path)
+    let baseline = fs::read_to_string(&path)
         .map_err(|error| format!("无法读取笔记 {}：{error}", path.display()))?;
+    let document = materialize_document(&mut database, document_id, &baseline)?;
     Ok(DocumentSnapshot {
         updated_at: note.updated_at.clone(),
         revision: note.revision,
         note,
-        content,
+        content: document.content,
+        state: document.state,
+        state_vector: document.state_vector,
         operation_id: String::new(),
     })
 }
@@ -2639,67 +2759,67 @@ pub fn document_put_operations(
         let path = path_from_unix(root, &note.path)?;
         let content = fs::read_to_string(&path)
             .map_err(|error| format!("无法读取笔记 {}：{error}", path.display()))?;
-        operations.push(SyncOperation::put(
-            &format!("{prefix}:{id}"),
-            vault_id,
-            DocumentPut {
-                document_id: id,
-                base_revision: note.revision,
-                revision: note.revision,
-                path: &note.path,
-                content: &content,
-                updated_at: &note.updated_at,
-            },
-        ));
+        let state = read_document_state(database, id)?;
+        let document = documents::replace_content(state.as_deref(), &content, &content)?;
+        operations.push(
+            SyncOperation::put(
+                &format!("{prefix}:{id}"),
+                vault_id,
+                DocumentPut {
+                    document_id: id,
+                    base_revision: note.revision,
+                    revision: note.revision,
+                    path: &note.path,
+                    content: &content,
+                    updated_at: &note.updated_at,
+                },
+            )
+            .with_state(document.state),
+        );
     }
     Ok(operations)
 }
 
-pub fn save_document(
+fn committed_document(
+    database: &Connection,
+    document_id: &str,
+    operation_id: &str,
+) -> CoreResult<bool> {
+    let found = database
+        .query_row(
+            "SELECT 1 FROM history WHERE document_id = ?1 AND operation_id = ?2",
+            params![document_id, operation_id],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?;
+    Ok(found.is_some())
+}
+
+fn commit_document(
     state: &AppState,
     vault_id: &str,
     document_id: &str,
-    content: &str,
     base_revision: i64,
     operation_id: &str,
+    document: documents::MaterializedDocument,
 ) -> CoreResult<DocumentSnapshot> {
-    let lock = state.vault_lock(vault_id)?;
-    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let root = vault_root(state, vault_id)?;
     let mut database = connection(&root)?;
     let note = node_by_id(&database, vault_id, document_id)?;
-    if let Some(existing) = database
-        .query_row(
-            "SELECT content FROM history WHERE document_id = ?1 AND operation_id = ?2",
-            params![document_id, operation_id],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()?
-    {
-        let mut snapshot = read_document(state, vault_id, document_id)?;
-        snapshot.content = existing;
-        snapshot.operation_id = operation_id.into();
-        return Ok(snapshot);
-    }
     if note.kind != NodeKind::Note {
         return Err("目标不是 Markdown 笔记。".into());
     }
-    if note.revision != base_revision {
-        return Err(CommandError::with_details(
-            "document-revision",
-            format!(
-                "文档已经变化：期望修订 {base_revision}，当前修订 {}。",
-                note.revision
-            ),
-            serde_json::json!({ "expected": base_revision, "current": note.revision }),
-        ));
+    if committed_document(&database, document_id, operation_id)? {
+        let mut snapshot = read_document(state, vault_id, document_id)?;
+        snapshot.operation_id = operation_id.into();
+        return Ok(snapshot);
     }
     let path = path_from_unix(&root, &note.path)?;
     ensure_within(&root, &path)?;
     let updated_at = now();
-    atomic_write(&path, content.as_bytes())?;
-    let revision = base_revision + 1;
-    let hash = hex::encode(Sha256::digest(content.as_bytes()));
+    atomic_write(&path, document.content.as_bytes())?;
+    let revision = note.revision + 1;
+    let hash = hex::encode(Sha256::digest(document.content.as_bytes()));
     let metadata = fs::metadata(&path)
         .map_err(|error| format!("无法读取 {} 的元数据：{error}", path.display()))?;
     let record = state
@@ -2715,12 +2835,13 @@ pub fn save_document(
     )?;
     transaction.execute(
         "INSERT INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![document_id, revision, content, updated_at, operation_id],
+        params![document_id, revision, document.content, updated_at, operation_id],
     )?;
+    write_document_state(&transaction, document_id, &document)?;
     if profile.network_enabled() {
         sync::enqueue_in_transaction(
             &transaction,
-            &[SyncOperation::put(
+            &[SyncOperation::update(
                 operation_id,
                 vault_id,
                 DocumentPut {
@@ -2728,9 +2849,10 @@ pub fn save_document(
                     base_revision,
                     revision,
                     path: &note.path,
-                    content,
+                    content: &document.content,
                     updated_at: &updated_at,
                 },
+                document.update.clone(),
             )],
         )?;
     }
@@ -2752,17 +2874,17 @@ pub fn save_document(
     transaction
         .commit()
         .map_err(|error| format!("无法提交文档保存事务：{error}"))?;
+    let committed_note = TreeNode {
+        updated_at: updated_at.clone(),
+        revision,
+        ..note
+    };
     drop(database);
-    drop(_guard);
     state.emit(CoreEvent::VaultChanged(VaultChangeEvent {
         vault_id: vault_id.to_string(),
         changes: vec![TreeChange {
             kind: "upsert".into(),
-            node: Some(TreeNode {
-                updated_at: updated_at.clone(),
-                revision,
-                ..note.clone()
-            }),
+            node: Some(committed_note.clone()),
             parent_id,
             node_id: Some(document_id.to_string()),
         }],
@@ -2775,10 +2897,86 @@ pub fn save_document(
     Ok(DocumentSnapshot {
         updated_at,
         revision,
-        note,
-        content: content.to_string(),
+        note: committed_note,
+        content: document.content,
+        state: document.state,
+        state_vector: document.state_vector,
         operation_id: operation_id.to_string(),
     })
+}
+
+pub fn save_document(
+    state: &AppState,
+    vault_id: &str,
+    document_id: &str,
+    content: &str,
+    base_revision: i64,
+    operation_id: &str,
+) -> CoreResult<DocumentSnapshot> {
+    let lock = state.vault_lock(vault_id)?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
+    let root = vault_root(state, vault_id)?;
+    let database = connection(&root)?;
+    let note = node_by_id(&database, vault_id, document_id)?;
+    if note.revision != base_revision {
+        return Err(CommandError::with_details(
+            "document-revision",
+            format!(
+                "文档已经变化：期望修订 {base_revision}，当前修订 {}。",
+                note.revision
+            ),
+            serde_json::json!({ "expected": base_revision, "current": note.revision }),
+        ));
+    }
+    let path = path_from_unix(&root, &note.path)?;
+    let baseline = fs::read_to_string(&path)
+        .map_err(|error| format!("无法读取笔记 {}：{error}", path.display()))?;
+    let state_data = read_document_state(&database, document_id)?;
+    let document = documents::replace_content(state_data.as_deref(), &baseline, content)?;
+    drop(database);
+    commit_document(
+        state,
+        vault_id,
+        document_id,
+        base_revision,
+        operation_id,
+        document,
+    )
+}
+
+pub fn apply_document(
+    state: &AppState,
+    vault_id: &str,
+    document_id: &str,
+    updates: &[Vec<u8>],
+    base_revision: i64,
+    operation_id: &str,
+) -> CoreResult<DocumentSnapshot> {
+    if updates.is_empty() {
+        return Err(CommandError::new(
+            "document-update-empty",
+            "文档提交没有包含增量更新。",
+        ));
+    }
+    let lock = state.vault_lock(vault_id)?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
+    let root = vault_root(state, vault_id)?;
+    let database = connection(&root)?;
+    let note = node_by_id(&database, vault_id, document_id)?;
+    let path = path_from_unix(&root, &note.path)?;
+    let baseline = fs::read_to_string(&path)
+        .map_err(|error| format!("无法读取笔记 {}：{error}", path.display()))?;
+    let state_data = read_document_state(&database, document_id)?;
+    let document = documents::apply_updates(state_data.as_deref(), &baseline, updates)?;
+    drop(database);
+    commit_document(
+        state,
+        vault_id,
+        document_id,
+        base_revision,
+        operation_id,
+        document,
+    )
 }
 
 pub fn trash_entries(state: &AppState, vault_id: &str) -> CoreResult<Vec<TrashEntry>> {

@@ -21,6 +21,7 @@ pub enum CoreEvent {
     SessionChanged,
     SyncChanged(SyncState),
     Presence(PresenceEvent),
+    PluginsChanged,
 }
 
 type EventSink = Box<dyn Fn(&CoreEvent) + Send + Sync>;

@@ -11,6 +11,7 @@ import type { DocumentAnalysis, LinkInfo } from '../lib/analysisTypes';
 import type { Backlink, InfoTab, NoteNode, Vault } from '../types';
 import { useApp } from '../app/AppContext';
 import { motionInitial } from '../app/motion';
+import { PluginViews } from '../plugins/PluginView';
 import './RightPanel.css';
 
 interface RightPanelProps {
@@ -222,6 +223,7 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
           </motion.div>
         </AnimatePresence>
       </div>
+      <PluginViews slot="rightPanel" />
     </motion.aside>
   );
 }

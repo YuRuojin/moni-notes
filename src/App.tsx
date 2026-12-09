@@ -5,7 +5,8 @@ import { installShortcutDispatcher } from './commands/shortcuts';
 import { markStage, readBootConfig, reportStage, splash, type SplashAction } from './lib/boot';
 import { hasLegacyPrototype } from './lib/legacyPrototype';
 import { showNotice } from './lib/notify';
-import { CommandFailure, failureCode, failureMessage, onSessionChanged, vaultApi } from './lib/vaultApi';
+import { CommandFailure, failureCode, failureMessage, onPluginsChanged, onSessionChanged, vaultApi } from './lib/vaultApi';
+import { pluginHost } from './plugins/host';
 import { defaultSettings, normalizeSettings, type AppSettings, type SettingsSection } from './settings/model';
 import { applyTheme, getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from './themes';
 import type { ActiveVault, BootSnapshot, DeviceSession } from './types';
@@ -257,6 +258,34 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    pluginHost.setActiveVault(active?.vault.id ?? null);
+  }, [active]);
+
+  const initialized = booted !== null;
+  useEffect(() => {
+    if (!initialized) return;
+    void pluginHost.sync().catch((error: unknown) => showNotice(`插件无法加载：${failureMessage(error)}`, 'error'));
+    let alive = true;
+    let stopPlugins: (() => void) | undefined;
+    let stopVaultEvents: (() => void) | undefined;
+    void onPluginsChanged(() => {
+      void pluginHost.sync().catch((error: unknown) => showNotice(`插件状态无法刷新：${failureMessage(error)}`, 'error'));
+    }).then((stop) => {
+      if (alive) stopPlugins = stop;
+      else stop();
+    });
+    void pluginHost.installEvents().then((stop) => {
+      if (alive) stopVaultEvents = stop;
+      else stop();
+    });
+    return () => {
+      alive = false;
+      stopPlugins?.();
+      stopVaultEvents?.();
+    };
+  }, [initialized]);
+
+  useEffect(() => {
     commandBus.setRuntime({
       async execute(id: CommandId, context: CommandContext) {
         if (id === 'settings.open') {
@@ -267,6 +296,10 @@ export default function App() {
           setMigrationOpen(true);
           return;
         }
+        if (pluginHost.canExecute(id)) {
+          await pluginHost.execute(id, context);
+          return;
+        }
         const surface = surfaceRef.current;
         if (!surface) throw new Error('界面尚未就绪。');
         await surface.execute(id, context);
@@ -274,10 +307,12 @@ export default function App() {
       canExecute(id: CommandId, context: CommandContext) {
         if (id === 'settings.open') return true;
         if (id === 'legacy.migrate') return legacyAvailable;
+        if (id.startsWith('plugin:')) return pluginHost.canExecute(id);
         return surfaceRef.current?.canExecute(id, context) ?? false;
       },
       isVisible(id: CommandId, context: CommandContext) {
         if (id === 'legacy.migrate') return legacyAvailable;
+        if (id.startsWith('plugin:')) return pluginHost.canExecute(id);
         return surfaceRef.current?.isVisible(id, context) ?? true;
       },
       activateTarget(context: CommandContext) {

@@ -1,6 +1,9 @@
 mod cli;
+mod documents;
+mod markdown;
 mod model;
 mod operations;
+mod plugins;
 mod search;
 mod startup;
 mod storage;
@@ -437,9 +440,11 @@ fn sync_profile_get(
     let state = state_arc(&state);
     let record = vault::precheck_vault(&state, &vault_id)?;
     let root = vault::vault_root(&state, &vault_id)?;
-    let profile = sync::load_profile(&state, &root, &record, true)?;
+    let mut profile = sync::load_profile(&state, &root, &record, true)?;
+    let state_view = sync::state_for(&state, &vault_id, &profile, &root)?;
+    profile.token = String::new();
     Ok(SyncProfileView {
-        state: sync::state_for(&state, &vault_id, &profile, &root)?,
+        state: state_view,
         profile,
     })
 }
@@ -555,23 +560,29 @@ fn folder_create(
 
 #[tauri::command(async)]
 fn node_rename(
-    vault_id: String,
-    node_id: String,
-    name: String,
-    base_tree_revision: i64,
-    operation_id: String,
+    request: RenameNodeRequest,
     webview: WebviewWindow,
     state: State<'_, Arc<AppState>>,
 ) -> Result<NodeOperationResult, CommandError> {
     let state = state_arc(&state);
-    ensure_window_vault(&state, &window_label(&webview), &vault_id)?;
+    ensure_window_vault(&state, &window_label(&webview), &request.vault_id)?;
+    if request.update_links {
+        return operations::rename_node_and_links(
+            &state,
+            &request.vault_id,
+            &request.node_id,
+            &request.name,
+            request.base_tree_revision,
+            &request.operation_id,
+        );
+    }
     operations::rename_node(
         &state,
-        &vault_id,
-        &node_id,
-        &name,
-        base_tree_revision,
-        &operation_id,
+        &request.vault_id,
+        &request.node_id,
+        &request.name,
+        request.base_tree_revision,
+        &request.operation_id,
     )
 }
 
@@ -691,6 +702,28 @@ fn document_read(
 }
 
 #[tauri::command(async)]
+fn document_apply(
+    vault_id: String,
+    document_id: String,
+    updates: Vec<Vec<u8>>,
+    base_revision: i64,
+    operation_id: String,
+    webview: WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+) -> Result<DocumentSnapshot, CommandError> {
+    let state = state_arc(&state);
+    ensure_window_vault(&state, &window_label(&webview), &vault_id)?;
+    vault::apply_document(
+        &state,
+        &vault_id,
+        &document_id,
+        &updates,
+        base_revision,
+        &operation_id,
+    )
+}
+
+#[tauri::command(async)]
 fn document_save(
     vault_id: String,
     document_id: String,
@@ -710,6 +743,77 @@ fn document_save(
         base_revision,
         &operation_id,
     )
+}
+
+#[tauri::command(async)]
+fn plugin_manifest_schema() -> Value {
+    plugins::manifest_schema()
+}
+
+#[tauri::command(async)]
+fn plugin_import(
+    source: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<plugins::InstalledPlugin, CommandError> {
+    let state = state_arc(&state);
+    let installed = plugins::import(&state, Path::new(&source))?;
+    state.emit(CoreEvent::PluginsChanged);
+    Ok(installed)
+}
+
+#[tauri::command(async)]
+fn plugin_list(
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<plugins::InstalledPlugin>, CommandError> {
+    plugins::list(&state_arc(&state))
+}
+
+#[tauri::command(async)]
+fn plugin_set_enabled(
+    plugin_id: String,
+    enabled: bool,
+    state: State<'_, Arc<AppState>>,
+) -> Result<plugins::InstalledPlugin, CommandError> {
+    let state = state_arc(&state);
+    let installed = plugins::set_enabled(&state, &plugin_id, enabled)?;
+    state.emit(CoreEvent::PluginsChanged);
+    Ok(installed)
+}
+
+#[tauri::command(async)]
+fn plugin_remove(plugin_id: String, state: State<'_, Arc<AppState>>) -> Result<(), CommandError> {
+    let state = state_arc(&state);
+    plugins::remove(&state, &plugin_id)?;
+    state.emit(CoreEvent::PluginsChanged);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn plugin_read_resource(
+    plugin_id: String,
+    path: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<u8>, CommandError> {
+    plugins::read_resource(&state_arc(&state), &plugin_id, &path)
+}
+
+#[tauri::command(async)]
+fn plugin_storage_get(
+    plugin_id: String,
+    key: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Value, CommandError> {
+    plugins::storage_get(&state_arc(&state), &plugin_id, &key)
+}
+
+#[tauri::command(async)]
+fn plugin_storage_set(
+    plugin_id: String,
+    key: String,
+    value: Value,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), CommandError> {
+    plugins::storage_set(&state_arc(&state), &plugin_id, &key, value)
 }
 
 #[tauri::command(async)]
@@ -758,6 +862,9 @@ fn install_events(app: &AppHandle, state: &Arc<AppState>) {
         }
         CoreEvent::SyncChanged(sync_state) => {
             let _ = app.emit("vault-sync-changed", sync_state);
+        }
+        CoreEvent::PluginsChanged => {
+            let _ = app.emit("plugins-changed", ());
         }
         CoreEvent::Presence(presence) => {
             let windows = active_windows(&app, &presence.vault_id);
@@ -900,7 +1007,16 @@ pub fn run() {
             trash_list,
             asset_import,
             document_read,
+            document_apply,
             document_save,
+            plugin_manifest_schema,
+            plugin_import,
+            plugin_list,
+            plugin_set_enabled,
+            plugin_remove,
+            plugin_read_resource,
+            plugin_storage_get,
+            plugin_storage_set,
         ])
         .run(tauri::generate_context!())
         .expect("Moni Notes 客户端启动失败");

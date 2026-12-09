@@ -1,16 +1,8 @@
 import { markdown } from '@codemirror/lang-markdown';
 import { markdownSyntaxExtensions } from '../editor/syntax';
-import type { DocumentAnalysis, LinkInfo, WikiRenameResult } from '../lib/analysisTypes';
+import type { DocumentAnalysis, LinkInfo } from '../lib/analysisTypes';
 
 const language = markdown({ extensions: markdownSyntaxExtensions }).language;
-
-type Request =
-  | { id: number; type: 'analyze'; source: string }
-  | { id: number; type: 'rename'; documents: { noteId: string; source: string }[]; oldName: string; newName: string };
-
-type Response =
-  | { id: number; type: 'analyze'; analysis: DocumentAnalysis }
-  | { id: number; type: 'rename'; results: WikiRenameResult[] };
 
 function analyze(source: string): DocumentAnalysis {
   const analysis: DocumentAnalysis = { headings: [], links: [] };
@@ -53,30 +45,6 @@ function analyze(source: string): DocumentAnalysis {
   return analysis;
 }
 
-function renameWikiLinks(documents: { noteId: string; source: string }[], oldName: string, newName: string): WikiRenameResult[] {
-  return documents.map(({ noteId, source }) => {
-    const edits: WikiRenameResult['edits'] = [];
-    language.parser.parse(source).iterate({
-      enter(node) {
-        if (node.name !== 'WikiLink') return true;
-        const inner = source.slice(node.from + 2, node.to - 2);
-        const target = inner.split('|')[0].split('#')[0].trim();
-        if (target !== oldName) return false;
-        edits.push({ from: node.from + 2, to: node.from + 2 + oldName.length, insert: newName });
-        return false;
-      },
-    });
-    return { noteId, edits };
-  });
-}
-
-self.onmessage = (event: MessageEvent<Request>) => {
-  const request = event.data;
-  if (request.type === 'analyze') {
-    const response: Response = { id: request.id, type: 'analyze', analysis: analyze(request.source) };
-    self.postMessage(response);
-  } else {
-    const response: Response = { id: request.id, type: 'rename', results: renameWikiLinks(request.documents, request.oldName, request.newName) };
-    self.postMessage(response);
-  }
+self.onmessage = (event: MessageEvent<{ id: number; source: string }>) => {
+  self.postMessage({ id: event.data.id, analysis: analyze(event.data.source) });
 };

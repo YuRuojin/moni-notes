@@ -145,6 +145,7 @@ fn journal(
         target_path,
         identities,
         trash_entry,
+        document_changes: Vec::new(),
         phase: "prepared".into(),
     }
 }
@@ -159,6 +160,23 @@ fn guarded_file_operation(
     match action() {
         Ok(()) => commit_journal(root, record),
         Err(error) => {
+            let rollback = (|| -> CoreResult<()> {
+                for change in record.document_changes.iter().rev() {
+                    let path = target_path(root, &change.path)?;
+                    atomic_write(&path, change.before.as_bytes())?;
+                }
+                if let (Some(source), Some(target)) = (&record.source_path, &record.target_path) {
+                    let source = target_path(root, source)?;
+                    let target = target_path(root, target)?;
+                    if target.exists() && !source.exists() {
+                        move_entry(&target, &source)?;
+                    }
+                }
+                Ok(())
+            })();
+            if let Err(rollback_error) = rollback {
+                return Err(format!("{error}；事务回滚失败：{rollback_error}").into());
+            }
             discard_journal(root, &record.operation_id)?;
             Err(error)
         }
@@ -339,6 +357,45 @@ pub fn rename_node(
     base_tree_revision: i64,
     operation_id: &str,
 ) -> CoreResult<NodeOperationResult> {
+    rename_node_internal(
+        state,
+        vault_id,
+        node_id,
+        name,
+        base_tree_revision,
+        operation_id,
+        false,
+    )
+}
+
+pub fn rename_node_and_links(
+    state: &AppState,
+    vault_id: &str,
+    node_id: &str,
+    name: &str,
+    base_tree_revision: i64,
+    operation_id: &str,
+) -> CoreResult<NodeOperationResult> {
+    rename_node_internal(
+        state,
+        vault_id,
+        node_id,
+        name,
+        base_tree_revision,
+        operation_id,
+        true,
+    )
+}
+
+fn rename_node_internal(
+    state: &AppState,
+    vault_id: &str,
+    node_id: &str,
+    name: &str,
+    base_tree_revision: i64,
+    operation_id: &str,
+    update_links: bool,
+) -> CoreResult<NodeOperationResult> {
     let lock = state.vault_lock(vault_id)?;
     let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let (root, database, existing) = prepare(state, vault_id, base_tree_revision, operation_id)?;
@@ -374,7 +431,26 @@ pub fn rename_node(
     let source_path = target_path(&root, &source.path)?;
     let target = target_path(&root, &relative)?;
     let identities = moved_identities(&nodes, &source, &relative, &name);
-    let record = journal(
+    let mut document_changes = Vec::new();
+    if update_links && source.kind == NodeKind::Note {
+        for note in nodes.iter().filter(|node| node.kind == NodeKind::Note) {
+            let path = target_path(&root, &note.path)?;
+            let before = fs::read_to_string(&path)?;
+            let (after, _) = crate::markdown::rename_wiki_links(&before, &source.name, &name)?;
+            if after != before {
+                document_changes.push(crate::model::DocumentContentChange {
+                    path: if note.id == source.id {
+                        relative.clone()
+                    } else {
+                        note.path.clone()
+                    },
+                    before,
+                    after,
+                });
+            }
+        }
+    }
+    let mut record = journal(
         operation_id,
         "rename",
         Some(source.path),
@@ -382,10 +458,16 @@ pub fn rename_node(
         identities,
         None,
     );
+    record.document_changes = document_changes;
     let puts = note_ids(&record.identities);
     guarded_file_operation(&root, &record, || {
-        move_entry(&source_path, &target)
-            .map_err(|error| format!("无法重命名 {}：{error}", source_path.display()).into())
+        move_entry(&source_path, &target).map_err(|error| {
+            CommandError::from(format!("无法重命名 {}：{error}", source_path.display()))
+        })?;
+        for change in &record.document_changes {
+            atomic_write(&target_path(&root, &change.path)?, change.after.as_bytes())?;
+        }
+        Ok::<(), CommandError>(())
     })?;
     complete_node_operation(
         state,

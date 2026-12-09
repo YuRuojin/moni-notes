@@ -3,8 +3,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const SESSION_VERSION: u32 = 3;
-pub const VAULT_SCHEMA_VERSION: u32 = 2;
-pub const SYNC_PROTOCOL_VERSION: u32 = 1;
+pub const VAULT_SCHEMA_VERSION: u32 = 3;
+pub const SYNC_PROTOCOL_VERSION: u32 = 2;
 pub const SYNC_PROFILE_VERSION: u32 = 1;
 
 pub type CoreResult<T> = Result<T, CommandError>;
@@ -359,6 +359,8 @@ pub struct NodeOperationResult {
 pub struct DocumentSnapshot {
     pub note: TreeNode,
     pub content: String,
+    pub state: Vec<u8>,
+    pub state_vector: Vec<u8>,
     pub revision: i64,
     pub updated_at: String,
     pub operation_id: String,
@@ -401,6 +403,14 @@ pub struct NodeIdentity {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct DocumentContentChange {
+    pub path: String,
+    pub before: String,
+    pub after: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct JournalRecord {
     pub operation_id: String,
     pub kind: String,
@@ -408,6 +418,8 @@ pub struct JournalRecord {
     pub target_path: Option<String>,
     pub identities: Vec<NodeIdentity>,
     pub trash_entry: Option<TrashEntry>,
+    #[serde(default)]
+    pub document_changes: Vec<DocumentContentChange>,
     pub phase: String,
 }
 
@@ -420,6 +432,18 @@ pub struct CreateNoteRequest {
     pub initial_content: String,
     pub base_tree_revision: i64,
     pub operation_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameNodeRequest {
+    pub vault_id: String,
+    pub node_id: String,
+    pub name: String,
+    pub base_tree_revision: i64,
+    pub operation_id: String,
+    #[serde(default)]
+    pub update_links: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

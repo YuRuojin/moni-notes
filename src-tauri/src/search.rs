@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use regex::{Regex, RegexBuilder};
@@ -167,7 +167,7 @@ fn index_note(database: &Connection, note: &NoteEntry, body: &str) -> CoreResult
         "DELETE FROM note_links WHERE source_id = ?1",
         params![note.id],
     )?;
-    for (target, section, position) in parse_links(body) {
+    for (target, section, position) in parse_links(body)? {
         database.execute(
             "INSERT INTO note_links (source_id, target, section, position) VALUES (?1, ?2, ?3, ?4)",
             params![note.id, target, section, position],
@@ -180,57 +180,12 @@ fn index_note(database: &Connection, note: &NoteEntry, body: &str) -> CoreResult
     Ok(())
 }
 
-fn link_pattern() -> &'static Regex {
-    static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| Regex::new(r"\[\[([^\[\]\r\n]+)\]\]").expect("笔记链接表达式无效"))
-}
-
-fn heading_pattern() -> &'static Regex {
-    static PATTERN: OnceLock<Regex> = OnceLock::new();
-    PATTERN.get_or_init(|| Regex::new(r"^#{1,6}[ \t]+(.*)$").expect("小标题表达式无效"))
-}
-
-/// 解析正文中的笔记链接：`[[目标#小节|显示文字]]` 的目标取 `|` 与 `#` 之前的部分。
-/// 每条链接记录它前面最近的小标题，代码块中的内容不参与。
-fn parse_links(body: &str) -> Vec<(String, Option<String>, i64)> {
-    let link = link_pattern();
-    let heading = heading_pattern();
-    let mut links = Vec::new();
-    let mut section: Option<String> = None;
-    let mut fenced = false;
-    let mut offset = 0usize;
-    for line in body.split_inclusive('\n') {
-        let text = line.trim_end_matches(['\r', '\n']);
-        if text.trim_start().starts_with("```") || text.trim_start().starts_with("~~~") {
-            fenced = !fenced;
-        } else if !fenced {
-            if let Some(found) = heading.captures(text) {
-                let title = found[1].trim_end_matches('#').trim();
-                section = Some(title.to_string());
-            }
-            for found in link.find_iter(text) {
-                let inner = &text[found.start() + 2..found.end() - 2];
-                let target = inner
-                    .split('|')
-                    .next()
-                    .unwrap_or_default()
-                    .split('#')
-                    .next()
-                    .unwrap_or_default()
-                    .trim();
-                if target.is_empty() {
-                    continue;
-                }
-                links.push((
-                    target.to_string(),
-                    section.clone(),
-                    (offset + found.start()) as i64,
-                ));
-            }
-        }
-        offset += line.len();
-    }
-    links
+/// 使用 CommonMark AST 提取笔记链接、所在小标题和源码位置。
+fn parse_links(body: &str) -> CoreResult<Vec<(String, Option<String>, i64)>> {
+    Ok(crate::markdown::links(body)?
+        .into_iter()
+        .map(|link| (link.target, link.section, link.position))
+        .collect())
 }
 
 /// 把索引与节点表核对一遍：删除全部已经不存在的笔记，最多重新索引 `limit` 篇笔记（按路径排列）。

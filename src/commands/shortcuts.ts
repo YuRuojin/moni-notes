@@ -1,4 +1,4 @@
-import { bindingsFor, commandBus, commandDefinitions, type CommandContext, type CommandDefinition, type CommandId, type CommandScope } from './registry';
+import { bindingsFor, commandBus, listCommandDefinitions, type CommandContext, type CommandDefinition, type CommandId, type CommandScope } from './registry';
 import type { AppSettings } from '../settings/model';
 
 const modifierKeys = new Set(['Control', 'Shift', 'Alt', 'Meta', 'OS']);
@@ -40,7 +40,7 @@ function scopesOverlap(left: CommandScope[], right: CommandScope[]) {
 }
 
 export function findBindingConflict(settings: AppSettings, commandId: CommandId, binding: string): CommandDefinition | null {
-  for (const definition of commandDefinitions) {
+  for (const definition of listCommandDefinitions()) {
     if (definition.id === commandId) continue;
     if (bindingsFor(settings, definition.id).includes(binding) && scopesOverlap(commandBus.getDefinition(commandId).scopes, definition.scopes)) {
       return definition;
@@ -80,7 +80,7 @@ export function resolveShortcut(event: KeyboardEvent, settings: AppSettings): { 
   if (blocked) return null;
   const binding = normalizeKeyEvent(event);
   if (!binding) return null;
-  const candidates = commandDefinitions.filter((definition) => {
+  const candidates = listCommandDefinitions().filter((definition) => {
     return definition.scopes.some((scope) => scopes.includes(scope)) && bindingsFor(settings, definition.id).includes(binding);
   }).sort((left, right) => {
     const leftGlobal = left.scopes.includes('global') ? 1 : 0;

@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { IndexeddbPersistence } from 'y-indexeddb';
-import type { DocumentSnapshot, NoteNode, SaveStatus } from '../types';
+import type { NoteNode, SaveStatus } from '../types';
 import { vaultApi } from './vaultApi';
 
 export interface DocumentSession {
@@ -14,6 +14,7 @@ export interface DocumentSession {
   revision: number;
   baseRevision: number;
   pending: boolean;
+  pendingUpdates: Uint8Array[];
   status: SaveStatus;
   updatedAt: string | null;
   lastError: string | null;
@@ -28,10 +29,6 @@ interface SessionSnapshot {
 
 type Listener = (snapshot: SessionSnapshot) => void;
 
-/**
- * 正在释放的仓库。`released` 为 false 时新的读取等待释放的结果：释放被中止就继续执行；
- * `released` 为 true 表示仓库已经释放，属于它的文档操作一律视为取消。
- */
 interface VaultHold {
   released: boolean;
   waiters: Array<() => void>;
@@ -46,9 +43,26 @@ const savingOperations = new Set<string>();
 const heldVaults = new Map<string, VaultHold>();
 const EXTERNAL_ORIGIN = Symbol('moni-native-external');
 
-/** 一个永远不会完成的 Promise，表示这项文档操作因为仓库被释放而取消。 */
 function cancelled(): Promise<never> {
   return new Promise<never>(() => undefined);
+}
+
+function asUpdates(value: unknown): Uint8Array[] {
+  if (typeof value === 'string') {
+    const parsed: unknown = JSON.parse(value);
+    return asUpdates(parsed);
+  }
+  if (!Array.isArray(value)) return [];
+  return value.map((update) => {
+    if (!Array.isArray(update) || update.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255)) {
+      throw new Error('本地文档增量队列损坏。');
+    }
+    return new Uint8Array(update);
+  });
+}
+
+function hasContent(update: Uint8Array) {
+  return update.some((byte) => byte !== 0);
 }
 
 export function openDocument(note: NoteNode): Promise<DocumentSession> {
@@ -62,9 +76,7 @@ export function openDocument(note: NoteNode): Promise<DocumentSession> {
     });
   }
   const tracked: Promise<DocumentSession> = createSession(note).catch((error: unknown) => {
-    // 读取失败时不保留失败的 Promise，下一次打开重新读取
     if (sessions.get(note.id) === tracked) sessions.delete(note.id);
-    // 读取期间仓库开始释放：这个仓库的界面已经交还给切换流程，读取按取消处理
     if (heldVaults.has(note.vaultId)) return cancelled();
     throw error;
   });
@@ -72,12 +84,10 @@ export function openDocument(note: NoteNode): Promise<DocumentSession> {
   return tracked;
 }
 
-/** 开始释放一个仓库：从这一刻起不再为它创建新的文档会话。 */
 export function holdVaultDocuments(vaultId: string) {
   if (!heldVaults.has(vaultId)) heldVaults.set(vaultId, { released: false, waiters: [] });
 }
 
-/** 释放被中止，或者仓库重新在当前窗口显示：恢复它的文档会话，等待中的读取继续执行。 */
 export function resumeVaultDocuments(vaultId: string) {
   const hold = heldVaults.get(vaultId);
   heldVaults.delete(vaultId);
@@ -89,9 +99,16 @@ async function createSession(note: NoteNode): Promise<DocumentSession> {
   const doc = new Y.Doc({ gc: true });
   const persistence = new IndexeddbPersistence(`moni-notes.document.${note.id}`, doc);
   await persistence.whenSynced;
+  const localUpdate = Y.encodeStateAsUpdate(doc, new Uint8Array(snapshot.stateVector));
+  const storedPending = await persistence.get('pending') === '1';
+  const storedUpdates = asUpdates(await persistence.get('pendingUpdates'));
+  const pendingUpdates = storedUpdates.length > 0
+    ? storedUpdates
+    : storedPending || hasContent(localUpdate)
+      ? [localUpdate]
+      : [];
+  Y.applyUpdate(doc, new Uint8Array(snapshot.state), EXTERNAL_ORIGIN);
   const text = doc.getText('content');
-  const pending = await persistence.get('pending') === '1';
-  const storedBase = Number(await persistence.get('baseRevision') ?? snapshot.revision);
   const session: DocumentSession = {
     note: snapshot.note as NoteNode,
     noteId: note.id,
@@ -101,34 +118,25 @@ async function createSession(note: NoteNode): Promise<DocumentSession> {
     persistence,
     undoManager: new Y.UndoManager(text),
     revision: Number(await persistence.get('revision') ?? 0),
-    baseRevision: pending ? storedBase : snapshot.revision,
-    pending,
+    baseRevision: snapshot.revision,
+    pending: pendingUpdates.length > 0,
+    pendingUpdates,
     status: 'saved',
     updatedAt: snapshot.updatedAt,
     lastError: null,
   };
-  if (!pending) {
-    replaceText(session, snapshot.content);
-    await persistence.set('baseRevision', snapshot.revision);
-  } else if (text.length === 0 && snapshot.content.length > 0) {
-    replaceText(session, snapshot.content);
-  }
   observeSession(session);
-  if (pending) scheduleSave(session);
+  if (session.pending) {
+    setStatus(session, 'saving');
+    scheduleSave(session);
+  }
   return session;
 }
 
-function replaceText(session: DocumentSession, content: string) {
-  if (session.text.toString() === content) return;
-  session.doc.transact(() => {
-    session.text.delete(0, session.text.length);
-    session.text.insert(0, content);
-  }, EXTERNAL_ORIGIN);
-}
-
 function observeSession(session: DocumentSession) {
-  session.doc.on('update', (_update: Uint8Array, origin: unknown) => {
+  session.doc.on('update', (update: Uint8Array, origin: unknown) => {
     if (origin === session.persistence || origin === EXTERNAL_ORIGIN) return;
+    session.pendingUpdates.push(update);
     session.revision += 1;
     session.updatedAt = new Date().toISOString();
     session.pending = true;
@@ -136,6 +144,7 @@ function observeSession(session: DocumentSession) {
     updateListeners.get(session.noteId)?.forEach((listener) => listener(session.revision));
     setStatus(session, 'saving');
     void session.persistence.set('pending', '1');
+    void session.persistence.set('pendingUpdates', JSON.stringify(session.pendingUpdates.map((update) => Array.from(update))));
     void session.persistence.set('revision', session.revision);
     void session.persistence.set('baseRevision', session.baseRevision);
     scheduleSave(session);
@@ -150,39 +159,45 @@ function scheduleSave(session: DocumentSession) {
   }, 450));
 }
 
+async function persistQueue(session: DocumentSession, updates: Uint8Array[]) {
+  session.pendingUpdates = updates;
+  session.pending = updates.length > 0;
+  await session.persistence.set('pendingUpdates', JSON.stringify(updates.map((update) => Array.from(update))));
+  await session.persistence.set('pending', session.pending ? '1' : '0');
+}
+
 async function persistSession(session: DocumentSession) {
-  if (saving.has(session.noteId)) return;
+  if (saving.has(session.noteId) || session.pendingUpdates.length === 0) return;
   saving.add(session.noteId);
   const persistedRevision = session.revision;
-  const content = session.text.toString();
+  const updates = [...session.pendingUpdates];
+  const operationId = crypto.randomUUID();
+  savingOperations.add(operationId);
   try {
-    const operationId = crypto.randomUUID();
-    savingOperations.add(operationId);
-    let snapshot: DocumentSnapshot;
-    try {
-      snapshot = await vaultApi.saveDocument(session.vaultId, session.noteId, content, session.baseRevision, operationId);
-    } finally {
-      savingOperations.delete(operationId);
-    }
-    session.note = snapshot.note;
+    const snapshot = await vaultApi.applyDocument(
+      session.vaultId,
+      session.noteId,
+      updates.map((update) => Array.from(update)),
+      session.baseRevision,
+      operationId,
+    );
+    Y.applyUpdate(session.doc, new Uint8Array(snapshot.state), EXTERNAL_ORIGIN);
+    session.note = snapshot.note as NoteNode;
     session.baseRevision = snapshot.revision;
     session.updatedAt = snapshot.updatedAt;
+    await persistQueue(session, session.pendingUpdates.slice(updates.length));
     await session.persistence.set('baseRevision', snapshot.revision);
     await session.persistence.set('revision', persistedRevision);
     await session.persistence.set('updatedAt', snapshot.updatedAt);
-    if (session.revision === persistedRevision) {
-      session.pending = false;
-      await session.persistence.set('pending', '0');
-      setStatus(session, 'saved');
-    } else {
-      scheduleSave(session);
-    }
+    if (session.pending) scheduleSave(session);
+    else setStatus(session, 'saved');
   } catch (error) {
     session.pending = true;
     session.lastError = error instanceof Error ? error.message : String(error);
     setStatus(session, 'error');
     await session.persistence.set('pending', '1');
   } finally {
+    savingOperations.delete(operationId);
     saving.delete(session.noteId);
   }
 }
@@ -204,7 +219,7 @@ export async function flushDocument(noteId: string) {
       }, 20);
     });
   }
-  if (session.pending) await persistSession(session);
+  if (session.pendingUpdates.length > 0) await persistSession(session);
   if (session.status === 'error') throw new Error(`「${session.note.name}」保存失败：${session.lastError ?? '文档保存失败。'}`);
 }
 
@@ -215,7 +230,6 @@ export async function flushVaultDocuments(vaultId: string) {
   }
 }
 
-/** 释放一个仓库的全部文档会话。调用方先调用 `holdVaultDocuments` 并完成保存；仍有未保存内容时拒绝释放。 */
 export async function releaseVaultDocuments(vaultId: string) {
   const open = await Promise.all([...sessions.values()]);
   for (const session of open.filter((item) => item.vaultId === vaultId)) {
@@ -240,23 +254,16 @@ export async function refreshDocumentFromNative(note: NoteNode, operationId?: st
   const opening = sessions.get(note.id);
   if (!opening) return;
   const session = await opening;
-  if (note.revision === session.note.revision) {
-    session.note = note;
-    return;
-  }
-  if (session.pending) {
-    session.lastError = '磁盘文件在外部发生变化，当前文档仍有未保存修改。请导出当前正文后再处理冲突。';
-    setStatus(session, 'error');
-    return;
-  }
   const snapshot = await vaultApi.readDocument(note.vaultId, note.id);
-  replaceText(session, snapshot.content);
+  Y.applyUpdate(session.doc, new Uint8Array(snapshot.state), EXTERNAL_ORIGIN);
   session.note = snapshot.note as NoteNode;
   session.baseRevision = snapshot.revision;
   session.updatedAt = snapshot.updatedAt;
   session.lastError = null;
+  session.revision += 1;
   await session.persistence.set('baseRevision', snapshot.revision);
-  setStatus(session, 'saved');
+  if (session.pendingUpdates.length > 0) scheduleSave(session);
+  else setStatus(session, 'saved');
   updateListeners.get(note.id)?.forEach((listener) => listener(session.revision));
 }
 

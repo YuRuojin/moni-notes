@@ -1,3 +1,4 @@
+use crate::documents;
 use crate::model::*;
 use crate::storage::{self, now, path_from_unix, AppState, CoreEvent};
 use crate::vault;
@@ -37,6 +38,8 @@ pub struct SyncOperation {
     pub revision: i64,
     pub path: String,
     pub content: Option<String>,
+    #[serde(default)]
+    pub updates: Vec<Vec<u8>>,
     pub updated_at: String,
 }
 
@@ -62,8 +65,34 @@ impl SyncOperation {
             revision: document.revision,
             path: document.path.into(),
             content: Some(document.content.into()),
+            updates: Vec::new(),
             updated_at: document.updated_at.into(),
         }
+    }
+
+    pub fn update(
+        operation_id: &str,
+        vault_id: &str,
+        document: DocumentPut<'_>,
+        update: Vec<u8>,
+    ) -> Self {
+        Self {
+            operation_id: operation_id.into(),
+            vault_id: vault_id.into(),
+            kind: "put".into(),
+            document_id: document.document_id.into(),
+            base_revision: document.base_revision,
+            revision: document.revision,
+            path: document.path.into(),
+            content: None,
+            updates: vec![update],
+            updated_at: document.updated_at.into(),
+        }
+    }
+
+    pub fn with_state(mut self, state: Vec<u8>) -> Self {
+        self.updates = vec![state];
+        self
     }
 
     pub fn remove(
@@ -82,6 +111,7 @@ impl SyncOperation {
             revision,
             path: path.into(),
             content: None,
+            updates: Vec::new(),
             updated_at: now(),
         }
     }
@@ -156,6 +186,11 @@ pub enum ServerMessage {
     },
     Rejected {
         rejections: Vec<Rejection>,
+    },
+    Settled {
+        operation_ids: Vec<String>,
+        rejections: Vec<Rejection>,
+        cursor: i64,
     },
     Changes {
         operations: Vec<SyncOperation>,
@@ -339,25 +374,31 @@ pub fn enqueue_in_transaction(
 /// 从仅本地切换到服务器同步、且从未同步过时，把现有文档作为基线写入发送队列。
 fn enqueue_baseline(database: &mut Connection, root: &Path, vault_id: &str) -> CoreResult<()> {
     let flat = vault::read_flat(database, vault_id)?;
+    let transaction = database.transaction()?;
     let mut operations = Vec::new();
     for item in flat.iter().filter(|item| item.node.kind == NodeKind::Note) {
         let path = path_from_unix(root, &item.node.path)?;
         let content = fs::read_to_string(&path)
             .map_err(|error| format!("无法读取笔记 {}：{error}", path.display()))?;
-        operations.push(SyncOperation::put(
-            &format!("baseline:{}", item.node.id),
-            vault_id,
-            DocumentPut {
-                document_id: &item.node.id,
-                base_revision: item.node.revision,
-                revision: item.node.revision,
-                path: &item.node.path,
-                content: &content,
-                updated_at: &item.node.updated_at,
-            },
-        ));
+        let state = vault::document_state(&transaction, &item.node.id)?;
+        let document = documents::replace_content(state.as_deref(), &content, &content)?;
+        vault::write_document_state(&transaction, &item.node.id, &document)?;
+        operations.push(
+            SyncOperation::put(
+                &format!("baseline:{}", item.node.id),
+                vault_id,
+                DocumentPut {
+                    document_id: &item.node.id,
+                    base_revision: item.node.revision,
+                    revision: item.node.revision,
+                    path: &item.node.path,
+                    content: &content,
+                    updated_at: &item.node.updated_at,
+                },
+            )
+            .with_state(document.state),
+        );
     }
-    let transaction = database.transaction()?;
     enqueue_in_transaction(&transaction, &operations)?;
     transaction
         .commit()
@@ -373,7 +414,6 @@ pub fn save_profile(
 ) -> CoreResult<SyncState> {
     profile.server_url = profile.server_url.trim().to_string();
     profile.team_id = profile.team_id.trim().to_string();
-    validate_server_url(&profile)?;
     let record = state
         .session()?
         .record(vault_id)
@@ -386,6 +426,10 @@ pub fn save_profile(
     let lock = state.vault_lock(vault_id)?;
     let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
     let previous = load_profile(state, &root, &record, true)?;
+    if profile.token.is_empty() {
+        profile.token = previous.token.clone();
+    }
+    validate_server_url(&profile)?;
     let mut database = vault::connection(&root)?;
     let path = profile_path(&root);
     storage::write_json(&path, &profile)?;
@@ -400,6 +444,14 @@ pub fn save_profile(
     drop(database);
     drop(_guard);
     drop(lock);
+    if !state.vault_is_active(vault_id) {
+        if profile.network_enabled() && !profile.paused && profile.policy == SyncPolicy::Background
+        {
+            vault::start_watcher(state, vault_id, &record.root_path)?;
+        } else {
+            vault::stop_watcher(state, vault_id)?;
+        }
+    }
     {
         let mut runtime = state
             .sync_runtime
@@ -579,6 +631,7 @@ fn file_journal(
                 kind: NodeKind::Note,
             }],
             trash_entry: None,
+            document_changes: Vec::new(),
             phase: "prepared".into(),
         };
         vault::write_journal(root, &record)?;
@@ -618,6 +671,7 @@ fn file_journal(
             kind: NodeKind::Note,
         }],
         trash_entry: None,
+        document_changes: Vec::new(),
         phase: "prepared".into(),
     };
     vault::write_journal(root, &record)?;
@@ -664,9 +718,6 @@ fn apply_put(
     operation: &SyncOperation,
     local: Option<TreeNode>,
 ) -> CoreResult<ApplyOutcome> {
-    let content = operation.content.clone().unwrap_or_default();
-    let hash = hex::encode(Sha256::digest(content.as_bytes()));
-    let pending = pending_operations(database, Some(&operation.document_id), usize::MAX)?;
     let local_content = match &local {
         Some(note) => {
             let path = path_from_unix(root, &note.path)?;
@@ -685,78 +736,45 @@ fn apply_put(
         .as_ref()
         .map(|note| note.name.clone())
         .unwrap_or_else(|| note_name(&operation.path));
-    // 正文一致：本地与服务器已经相同，只补齐修订、位置与节点记录，并清理多余的待发送操作
-    if local_content.as_deref() == Some(content.as_str()) {
-        let journal = file_journal(root, operation, local.as_ref(), None)?;
-        let mut node = local.clone().unwrap_or_else(|| TreeNode {
-            id: operation.document_id.clone(),
-            vault_id: vault_id.to_string(),
-            name: note_name(&operation.path),
-            kind: NodeKind::Note,
-            path: operation.path.clone(),
-            created_at: now(),
-            updated_at: operation.updated_at.clone(),
-            revision: 0,
-            initial_content: None,
-            media_type: None,
-            size: None,
-            children: None,
-        });
-        let changed = node.revision != operation.revision || node.path != operation.path;
-        node.path = operation.path.clone();
-        node.name = note_name(&operation.path);
-        node.revision = node.revision.max(operation.revision);
-        node.updated_at = operation.updated_at.clone();
-        let transaction = database.transaction()?;
-        if let Some(journal) = &journal {
-            vault::apply_journal_in(&transaction, root, journal)?;
-        }
-        write_node_row(&transaction, &node, &hash, root)?;
-        for entry in &pending {
-            transaction.execute(
-                "DELETE FROM outbox WHERE operation_id = ?1",
-                params![entry.operation_id],
-            )?;
-        }
-        record_operation(&transaction, &operation.operation_id)?;
-        transaction
-            .commit()
-            .map_err(|error| format!("无法提交同步收敛事务：{error}"))?;
-        let changes = if changed {
-            vec![upsert_change(node, database)?]
-        } else {
-            Vec::new()
-        };
-        return Ok(ApplyOutcome::Converged(changes));
-    }
-    if !pending.is_empty() {
-        let message = format!("「{label}」在服务器上有了新的修改，本地还有尚未送达的内容。");
-        record_conflict(
-            database,
-            operation,
-            local.as_ref().map(|note| note.revision).unwrap_or(0),
-        )?;
-        return Ok(ApplyOutcome::Conflict(message));
-    }
-    let base_matches = local
-        .as_ref()
-        .map(|note| note.revision == operation.base_revision)
-        .unwrap_or(true);
-    if !base_matches {
-        let message = format!("「{label}」的服务器修订与本地修订不一致，需要处理冲突。");
-        record_conflict(
-            database,
-            operation,
-            local.as_ref().map(|note| note.revision).unwrap_or(0),
-        )?;
-        return Ok(ApplyOutcome::Conflict(message));
-    }
     if local.is_none() && path_from_unix(root, &operation.path)?.exists() {
         let message = format!("目标路径已经被其他文件占用：{}", operation.path);
         record_conflict(database, operation, 0)?;
         return Ok(ApplyOutcome::Conflict(message));
     }
-    let journal = file_journal(root, operation, local.as_ref(), Some(&content))?;
+    if let Some(note) = &local {
+        if note.path != operation.path && path_from_unix(root, &operation.path)?.exists() {
+            let message = format!(
+                "「{label}」的远端目标路径已经被其他文件占用：{}",
+                operation.path
+            );
+            record_conflict(database, operation, note.revision)?;
+            return Ok(ApplyOutcome::Conflict(message));
+        }
+    }
+    let state = vault::document_state(database, &operation.document_id)?;
+    let baseline = local_content
+        .as_deref()
+        .or(operation.content.as_deref())
+        .unwrap_or_default();
+    let document = crate::documents::apply_updates(state.as_deref(), baseline, &operation.updates)?;
+    let journal = file_journal(root, operation, local.as_ref(), Some(&document.content))?;
+    let changed = local.as_ref().is_none_or(|note| {
+        note.path != operation.path || local_content.as_deref() != Some(document.content.as_str())
+    });
+    let mut revision = operation.revision;
+    if let Some(note) = &local {
+        revision = revision.max(note.revision);
+        let history_exists: Option<i64> = database
+            .query_row(
+                "SELECT 1 FROM history WHERE document_id = ?1 AND revision = ?2",
+                params![operation.document_id, revision],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if history_exists.is_some() {
+            revision = note.revision + 1;
+        }
+    }
     let node = TreeNode {
         id: operation.document_id.clone(),
         vault_id: vault_id.to_string(),
@@ -768,26 +786,32 @@ fn apply_put(
             .map(|note| note.created_at.clone())
             .unwrap_or_else(now),
         updated_at: operation.updated_at.clone(),
-        revision: operation.revision,
+        revision,
         initial_content: None,
         media_type: None,
         size: None,
         children: None,
     };
+    let hash = hex::encode(Sha256::digest(document.content.as_bytes()));
     let transaction = database.transaction()?;
     if let Some(journal) = &journal {
         vault::apply_journal_in(&transaction, root, journal)?;
     }
     write_node_row(&transaction, &node, &hash, root)?;
+    vault::write_document_state(&transaction, &operation.document_id, &document)?;
     transaction.execute(
-        "INSERT OR IGNORE INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![operation.document_id, operation.revision, content, operation.updated_at, operation.operation_id],
+        "INSERT INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![operation.document_id, revision, document.content, operation.updated_at, operation.operation_id],
     )?;
     record_operation(&transaction, &operation.operation_id)?;
     transaction
         .commit()
         .map_err(|error| format!("无法提交同步应用事务：{error}"))?;
-    Ok(ApplyOutcome::Applied(vec![upsert_change(node, database)?]))
+    if changed {
+        Ok(ApplyOutcome::Applied(vec![upsert_change(node, database)?]))
+    } else {
+        Ok(ApplyOutcome::Converged(Vec::new()))
+    }
 }
 
 fn apply_remove(
@@ -830,6 +854,7 @@ fn apply_remove(
             node: note.clone(),
             storage_path: storage_path.clone(),
         }),
+        document_changes: Vec::new(),
         phase: "prepared".into(),
     };
     let source = path_from_unix(root, &note.path)?;
@@ -1244,6 +1269,30 @@ async fn push_pending(
         send(sink, &ClientMessage::Push { operations: batch }).await?;
         loop {
             match receive(stream).await? {
+                ServerMessage::Settled {
+                    operation_ids,
+                    rejections,
+                    ..
+                } => {
+                    outcome.pushed += operation_ids.len();
+                    if !operation_ids.is_empty() {
+                        blocking(state, {
+                            let vault_id = vault_id.to_string();
+                            let root = root.to_path_buf();
+                            move |state| acknowledge(state, &vault_id, &root, &operation_ids)
+                        })
+                        .await?;
+                    }
+                    if !rejections.is_empty() {
+                        outcome.conflicts += blocking(state, {
+                            let vault_id = vault_id.to_string();
+                            let root = root.to_path_buf();
+                            move |state| record_rejections(state, &vault_id, &root, &rejections)
+                        })
+                        .await?;
+                    }
+                    break;
+                }
                 ServerMessage::Ack { operation_ids, .. } => {
                     outcome.pushed += operation_ids.len();
                     blocking(state, {
@@ -1341,6 +1390,7 @@ impl ServerMessage {
             ServerMessage::Error { .. } => "error",
             ServerMessage::Ack { .. } => "ack",
             ServerMessage::Rejected { .. } => "rejected",
+            ServerMessage::Settled { .. } => "settled",
             ServerMessage::Changes { .. } => "changes",
             ServerMessage::Notify { .. } => "notify",
             ServerMessage::Pong { .. } => "pong",
@@ -1392,7 +1442,7 @@ async fn realtime_loop(
                             pull_requested = has_more;
                         }
                         ServerMessage::Error { code, message } => return Err(SyncFailure::new(status_for_code(&code), message)),
-                        ServerMessage::Welcome { .. } | ServerMessage::Ack { .. } | ServerMessage::Rejected { .. } | ServerMessage::Pong { .. } => {}
+                        ServerMessage::Welcome { .. } | ServerMessage::Ack { .. } | ServerMessage::Rejected { .. } | ServerMessage::Settled { .. } | ServerMessage::Pong { .. } => {}
                     },
                     Some(Ok(Message::Close(_))) | None => return Err(SyncFailure::new(SyncStatus::OfflineWaiting, "同步连接已经关闭。")),
                     Some(Ok(_)) => {}
@@ -1689,6 +1739,42 @@ impl Scheduler {
             {
                 continue;
             }
+            if let Err(error) = vault::start_watcher(&self.state, id, &context.record.root_path) {
+                publish(
+                    &self.state,
+                    id,
+                    SyncStatus::OfflineWaiting,
+                    Some(error.message),
+                );
+                continue;
+            }
+            let scan_state = self.state.clone();
+            let scan_id = id.to_string();
+            match tokio::task::spawn_blocking(move || {
+                vault::scan_and_emit(&scan_state, &scan_id, None)
+            })
+            .await
+            {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => {
+                    publish(
+                        &self.state,
+                        id,
+                        SyncStatus::OfflineWaiting,
+                        Some(error.message),
+                    );
+                    continue;
+                }
+                Err(error) => {
+                    publish(
+                        &self.state,
+                        id,
+                        SyncStatus::OfflineWaiting,
+                        Some(format!("后台目录扫描异常结束：{error}")),
+                    );
+                    continue;
+                }
+            }
             passes += 1;
             self.last_pass
                 .lock()
@@ -1761,16 +1847,25 @@ impl Scheduler {
         let contexts: Vec<Context> = tokio::task::spawn_blocking(move || {
             records
                 .into_iter()
-                .map(|record| {
+                .filter_map(|record| {
                     let root = PathBuf::from(&record.root_path);
-                    let profile = load_profile(&state, &root, &record, false)
-                        .unwrap_or_else(|_| SyncProfile::new(&record.id));
-                    Context { record, profile }
+                    match load_profile(&state, &root, &record, false) {
+                        Ok(profile) => Some(Context { record, profile }),
+                        Err(error) => {
+                            publish(
+                                &state,
+                                &record.id,
+                                SyncStatus::OfflineWaiting,
+                                Some(format!("同步配置没有参与调度：{}", error.message)),
+                            );
+                            None
+                        }
+                    }
                 })
                 .collect()
         })
         .await
-        .unwrap_or_default();
+        .unwrap_or_else(|error| panic!("同步配置调度任务异常结束：{error}"));
         *self.profiles.lock().await = CachedProfiles {
             version,
             contexts: contexts.clone(),

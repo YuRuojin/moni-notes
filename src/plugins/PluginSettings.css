@@ -1,0 +1,81 @@
+.plugin-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.plugin-import-actions,
+.plugin-capabilities,
+.plugin-card-actions,
+.plugin-command-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.plugin-settings-note {
+  margin: 0;
+  color: var(--animal-text-color-secondary);
+  line-height: 1.7;
+}
+
+.plugin-settings-error,
+.plugin-runtime-error {
+  margin: 0;
+  color: var(--animal-error-color);
+  overflow-wrap: anywhere;
+}
+
+.plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plugin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: var(--moni-radius-md);
+  background: var(--animal-bg-color);
+}
+
+.plugin-card-heading {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plugin-card-heading > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.plugin-card-heading strong,
+.plugin-card-heading span,
+.plugin-card p {
+  overflow-wrap: anywhere;
+}
+
+.plugin-card-heading span,
+.plugin-card p,
+.plugin-card-actions {
+  margin: 0;
+  color: var(--animal-text-color-secondary);
+  font-size: 12px;
+}
+
+.plugin-capabilities span {
+  padding: 3px 8px;
+  border-radius: var(--moni-radius-pill);
+  color: var(--animal-text-color-secondary);
+  background: var(--animal-bg-color-secondary);
+  font-size: 11px;
+}

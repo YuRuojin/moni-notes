@@ -27,7 +27,7 @@ export interface CommandRuntime {
   reportError: (error: unknown) => void;
 }
 
-export type CommandId =
+type CoreCommandId =
   | 'workspace.switchVault'
   | 'workspace.openVault'
   | 'workspace.openNewWindow'
@@ -83,6 +83,8 @@ export type CommandId =
   | 'shortcut.cancel'
   | 'shortcut.clear'
   | 'shortcut.reset';
+
+export type CommandId = CoreCommandId | `plugin:${string}`;
 
 export interface CommandDefinition {
   id: CommandId;
@@ -153,8 +155,43 @@ export const commandDefinitions: CommandDefinition[] = [
   definition('shortcut.reset', '恢复当前命令默认绑定', ['global']),
 ];
 
-const definitionMap = new Map(commandDefinitions.map((definition) => [definition.id, definition]));
+const definitionMap = new Map<CommandId, CommandDefinition>(commandDefinitions.map((definition) => [definition.id, definition]));
+const commandListeners = new Set<() => void>();
+let commandsVersion = 0;
 let runtime: CommandRuntime | null = null;
+
+export function listCommandDefinitions() {
+  return [...definitionMap.values()];
+}
+
+export function registerPluginCommands(pluginId: string, definitions: CommandDefinition[]) {
+  const registered: CommandId[] = [];
+  for (const definition of definitions) {
+    if (!definition.id.startsWith(`plugin:${pluginId}:`)) throw new Error('插件命令没有使用所属插件的命名空间。');
+    if (definitionMap.has(definition.id)) {
+      for (const id of registered) definitionMap.delete(id);
+      throw new Error(`命令已经注册：${definition.id}`);
+    }
+    definitionMap.set(definition.id, definition);
+    registered.push(definition.id);
+  }
+  commandsVersion += 1;
+  commandListeners.forEach((listener) => listener());
+  return () => {
+    for (const id of registered) definitionMap.delete(id);
+    commandsVersion += 1;
+    commandListeners.forEach((listener) => listener());
+  };
+}
+
+export function subscribeCommands(listener: () => void) {
+  commandListeners.add(listener);
+  return () => { commandListeners.delete(listener); };
+}
+
+export function getCommandsVersion() {
+  return commandsVersion;
+}
 
 export const commandBus = {
   setRuntime(next: CommandRuntime) {

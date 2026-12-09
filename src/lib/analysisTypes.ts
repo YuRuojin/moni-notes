@@ -17,14 +17,3 @@ export interface DocumentAnalysis {
   headings: HeadingInfo[];
   links: LinkInfo[];
 }
-
-export interface WikiRenameEdit {
-  from: number;
-  to: number;
-  insert: string;
-}
-
-export interface WikiRenameResult {
-  noteId: string;
-  edits: WikiRenameEdit[];
-}

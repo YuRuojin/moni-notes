@@ -2,7 +2,7 @@ use crate::model::*;
 use crate::storage::{atomic_write, normalize_root, AppState};
 use crate::{operations, search, sync, sync_server, vault};
 use atomicwrites::{AtomicFile, OverwriteBehavior};
-use rusqlite::Connection;
+use rusqlite::{params, Connection};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -437,6 +437,46 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             "设备B没有通过真实 WebSocket 收到文档",
         )?;
 
+        let other = vault::create_vault(
+            &state_a,
+            "main",
+            &run_dir.join("设备A"),
+            "无权访问",
+            VaultType::Team,
+            false,
+        )
+        .map_err(|error| error.message)?;
+        configure(&state_a, &other.vault.id, "设备A-越权")?;
+        let other_root =
+            vault::vault_root(&state_a, &other.vault.id).map_err(|error| error.message)?;
+        let other_record = state_a
+            .session()
+            .map_err(|error| error.message)?
+            .record(&other.vault.id)
+            .cloned()
+            .ok_or("找不到越权验收仓库")?;
+        let mut other_profile = sync::load_profile(&state_a, &other_root, &other_record, false)
+            .map_err(|error| error.message)?;
+        let authorized_record = state_a
+            .session()
+            .map_err(|error| error.message)?
+            .record(&vault_id)
+            .cloned()
+            .ok_or("找不到已授权仓库")?;
+        let authorized_profile = sync::load_profile(&state_a, &root_a, &authorized_record, false)
+            .map_err(|error| error.message)?;
+        other_profile.device_id = authorized_profile.device_id;
+        sync::save_profile(&state_a, &other.vault.id, other_profile)
+            .map_err(|error| error.message)?;
+        let cross_vault = sync::run_connection(&state_a, &other.vault.id, false)
+            .await
+            .expect_err("已配对设备可以访问其他仓库");
+        verify(
+            cross_vault.status == SyncStatus::AuthFailed,
+            "跨仓库设备访问没有映射为认证拒绝",
+        )?;
+        vault::close_vault(&state_a, "main", &other.vault.id).map_err(|error| error.message)?;
+
         let snapshot =
             vault::read_document(&state_a, &vault_id, &shared_id).map_err(|error| error.message)?;
         vault::save_document(
@@ -448,9 +488,28 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             "save-a1",
         )
         .map_err(|error| error.message)?;
+        let pending_a = vault::connection(&root_a).map_err(|error| error.to_string())?;
+        let pending_operations = sync::pending_operations(&pending_a, Some(&shared_id), 10)
+            .map_err(|error| error.message)?;
+        verify(
+            pending_operations.len() == 1 && !pending_operations[0].updates.is_empty(),
+            "正文保存没有生成待发送的 CRDT 增量更新",
+        )?;
+        drop(pending_a);
         sync::run_connection(&state_a, &vault_id, false)
             .await
             .map_err(|error| error.message)?;
+        let server_content = server_database
+            .query_row(
+                "SELECT content FROM documents WHERE vault_id = ?1 AND document_id = ?2",
+                params![&vault_id, &shared_id],
+                |row| row.get::<_, String>(0),
+            )
+            .map_err(|error| error.to_string())?;
+        verify(
+            server_content == "设备A的修改",
+            "服务器没有物化最新 CRDT 正文",
+        )?;
         sync::run_connection(&state_b, &vault_id, false)
             .await
             .map_err(|error| error.message)?;
@@ -496,7 +555,7 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
         )?;
         drop(database_a);
 
-        // 并发修改：服务器拒绝过期修订，本地内容保留并进入冲突
+        // 并发正文修改：双方增量更新由服务器合并，设备收敛且不需要正文冲突
         let revision_a = vault::read_document(&state_a, &vault_id, &shared_id)
             .map_err(|error| error.message)?
             .revision;
@@ -507,7 +566,7 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             &state_a,
             &vault_id,
             &shared_id,
-            "设备A先提交",
+            "设备A的修改\nA离线增加",
             revision_a,
             "save-a2",
         )
@@ -519,7 +578,7 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             &state_b,
             &vault_id,
             &shared_id,
-            "设备B后提交",
+            "设备A的修改\nB离线增加",
             revision_b,
             "save-b2",
         )
@@ -527,22 +586,39 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
         let outcome_b = sync::run_connection(&state_b, &vault_id, false)
             .await
             .map_err(|error| error.message)?;
-        // 本地提交被服务器拒绝、远端修改无法覆盖本地修订，两个操作各记录一次冲突
+        // 并发修改通过 CRDT 合并，两台设备最终得到相同正文
         verify(
-            outcome_b.conflicts == 2 && outcome_b.pushed == 0,
-            "过期修订没有被服务器判定为冲突，或冲突时远端修改覆盖了本地修订",
+            outcome_b.conflicts == 0 && outcome_b.pushed == 1,
+            "并发正文更新没有正常送达服务器",
         )?;
         verify(
-            fs::read_to_string(root_b.join("共享新名.md")).map_err(|error| error.to_string())?
-                == "设备B后提交",
-            "冲突时本地内容被覆盖",
+            fs::read_to_string(root_b.join("共享新名.md"))
+                .map_err(|error| error.to_string())?
+                .contains("B离线增加"),
+            "CRDT 合并丢失了设备B的修改",
         )?;
         let database_b = vault::connection(&root_b).map_err(|error| error.message)?;
         verify(
-            sync::conflict_count(&database_b)? == 2,
-            "冲突没有完整记录在设备B",
+            sync::conflict_count(&database_b)? == 0,
+            "并发正文更新被错误记录为冲突",
         )?;
         drop(database_b);
+        sync::run_connection(&state_a, &vault_id, false)
+            .await
+            .map_err(|error| error.message)?;
+        sync::run_connection(&state_b, &vault_id, false)
+            .await
+            .map_err(|error| error.message)?;
+        let content_a =
+            fs::read_to_string(root_a.join("共享新名.md")).map_err(|error| error.to_string())?;
+        let content_b =
+            fs::read_to_string(root_b.join("共享新名.md")).map_err(|error| error.to_string())?;
+        verify(
+            content_a == content_b
+                && content_a.contains("A离线增加")
+                && content_a.contains("B离线增加"),
+            "两台设备的并发正文没有收敛，或设备A的修改丢失",
+        )?;
 
         // 切换离开后，后台调度器继续推送外部修改
         vault::close_vault(&state_a, "main", &vault_id).map_err(|error| error.message)?;
@@ -554,8 +630,6 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             "关闭后仓库仍然是窗口的活动仓库",
         )?;
         atomic_write(&root_a.join("草稿.md"), "外部编辑器的内容".as_bytes())?;
-        vault::scan_and_emit(&state_a, &vault_id, Some("external-draft"))
-            .map_err(|error| error.message)?;
         let scheduler = sync::Scheduler::new(state_a.clone(), Duration::from_millis(20));
         let passes = scheduler.evaluate().await;
         verify(passes == 1, "非活动仓库没有执行后台增量同步")?;
@@ -638,7 +712,7 @@ fn verify_sync(run_dir: &Path) -> Result<(), String> {
             &state_a,
             &vault_id,
             &shared_id,
-            "设备B后提交",
+            "设备A的修改\nB离线增加",
             revision,
             "resolve-conflict",
         )
@@ -1322,7 +1396,18 @@ fn verify_file_operations(
         operations::create_note(state, &vault_id, None, "过期写入", "", 1, "stale-operation");
     expect_code(stale, "tree-revision", "过期目录树修订未被拒绝")?;
 
-    let renamed = operations::rename_node(
+    let linked = operations::create_note(
+        state,
+        &vault_id,
+        None,
+        "链接来源",
+        "# 来源\n\n[[首页#标题|显示名称]]\n\n```md\n[[首页]]\n```",
+        tree_revision,
+        "create-linked",
+    )
+    .map_err(|error| error.message)?;
+    tree_revision = linked.tree_revision;
+    let renamed = operations::rename_node_and_links(
         state,
         &vault_id,
         &home_id,
@@ -1341,6 +1426,13 @@ fn verify_file_operations(
     verify(
         root.join("新首页.md").exists() && !root.join("首页.md").exists(),
         "重命名未应用到真实文件",
+    )?;
+    let linked_content =
+        fs::read_to_string(root.join("链接来源.md")).map_err(|error| error.to_string())?;
+    verify(
+        linked_content.contains("[[新首页#标题|显示名称]]")
+            && linked_content.contains("```md\n[[首页]]\n```"),
+        "重命名事务没有正确更新 AST 中的链接，或改写了代码块",
     )?;
     tree_revision = renamed.tree_revision;
 
@@ -1431,6 +1523,7 @@ fn verify_file_operations(
             kind: NodeKind::Note,
         }],
         trash_entry: None,
+        document_changes: Vec::new(),
         phase: "prepared".into(),
     };
     // 文件事务的文件阶段在仓库锁内完成；这里在同样的约束下构造“文件已经改名、日志尚未提交”的现场

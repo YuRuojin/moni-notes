@@ -2,7 +2,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type MotionPreference = 'system' | 'full' | 'reduced';
 export type EditorMode = 'live' | 'source';
 export type NewNoteLocation = 'root' | 'current';
-export type SettingsSection = 'editor' | 'files' | 'appearance' | 'shortcuts' | 'data' | 'sync';
+export type SettingsSection = 'editor' | 'files' | 'appearance' | 'shortcuts' | 'plugins' | 'data' | 'sync';
 
 export interface EditorSettings {
   mode: EditorMode;

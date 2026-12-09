@@ -1,0 +1,71 @@
+:root {
+  color: var(--animal-text-color);
+  background: transparent;
+  font-family: var(--animal-font-family, sans-serif);
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+p {
+  margin: 0;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+button,
+input {
+  min-width: 0;
+  border: 1px solid var(--animal-border-color);
+  border-radius: var(--moni-radius-sm, 12px);
+  color: var(--animal-text-color);
+  background: var(--animal-bg-color);
+  font: inherit;
+}
+
+button {
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: var(--moni-hover-bg, var(--animal-bg-color-secondary));
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+input {
+  width: 100%;
+  padding: 7px 9px;
+}
+
+.plugin-row,
+.plugin-column {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.plugin-column {
+  flex-direction: column;
+}
+
+.is-muted {
+  color: var(--animal-text-color-secondary);
+}

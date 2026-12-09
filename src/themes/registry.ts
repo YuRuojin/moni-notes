@@ -52,7 +52,7 @@ function validateTokens(tokens: ThemeTokens) {
 
 export function registerTheme(plugin: ThemePlugin) {
   if (plugin.apiVersion !== 1) throw new Error(`主题「${plugin.id}」使用的 API 版本不受支持。`);
-  if (!/^[a-z][a-z0-9-]*$/.test(plugin.id)) throw new Error(`主题标识无效：${plugin.id}`);
+  if (!/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(plugin.id)) throw new Error(`主题标识无效：${plugin.id}`);
   if (plugins.has(plugin.id)) throw new Error(`主题标识已注册：${plugin.id}`);
   if (!plugin.label.trim()) throw new Error(`主题「${plugin.id}」必须提供显示名称。`);
   if (!plugin.tokens?.light || !plugin.tokens.dark) throw new Error(`主题「${plugin.id}」必须同时提供浅色和深色令牌。`);
@@ -68,6 +68,12 @@ export function registerTheme(plugin: ThemePlugin) {
       dark: Object.freeze({ ...plugin.tokens.dark }),
     },
   });
+  registryVersion += 1;
+  listeners.forEach((listener) => listener());
+}
+
+export function unregisterTheme(themeId: string) {
+  if (!plugins.delete(themeId)) return;
   registryVersion += 1;
   listeners.forEach((listener) => listener());
 }

@@ -234,6 +234,8 @@ export interface VaultInspection {
 export interface DocumentSnapshot {
   note: NoteNode;
   content: string;
+  state: number[];
+  stateVector: number[];
   revision: number;
   updatedAt: string;
   operationId: string;

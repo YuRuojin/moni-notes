@@ -3,9 +3,6 @@ import 'animal-island-ui/style';
 import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Input, NoData } from 'animal-island-ui';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
-import * as Y from 'yjs';
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness.js';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { readImage as readNativeImage } from '@tauri-apps/plugin-clipboard-manager';
 import dayjs from 'dayjs';
@@ -21,10 +18,9 @@ import { WindowControls } from '../components/WindowControls';
 import { commandBus, primaryBinding, type CommandContext, type CommandId } from '../commands/registry';
 import type { MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import { markStage } from '../lib/boot';
-import { flushDocument, flushVaultDocuments, holdVaultDocuments, openDocument, refreshDocumentFromNative, releaseVaultDocuments, resumeVaultDocuments } from '../lib/documentStore';
-import { markdownWorker } from '../lib/markdownWorker';
+import { flushDocument, flushVaultDocuments, refreshDocumentFromNative, resumeVaultDocuments } from '../lib/documentStore';
 import { showNotice } from '../lib/notify';
-import { failureMessage, onPresence, onSyncChanged, onVaultChange, onVaultError, onVaultScan, vaultApi } from '../lib/vaultApi';
+import { failureMessage, onSyncChanged, onVaultChange, onVaultError, onVaultScan, vaultApi } from '../lib/vaultApi';
 import {
   absolutePath,
   applyVaultEvent,
@@ -46,6 +42,8 @@ import { Notifier } from './Notifier';
 import { SurfaceDialogs } from './SurfaceDialogs';
 import { syncBadge } from './SyncBadge';
 import { useVaultActions } from './VaultDialogs';
+import { useVaultPresence } from './useVaultPresence';
+import { useVaultLifecycle } from './useVaultLifecycle';
 import { VaultSwitcher } from './VaultSwitcher';
 import type {
   ActiveVault,
@@ -68,15 +66,6 @@ interface DialogState {
   nodeId?: string;
 }
 
-interface PresencePeer {
-  clientId: number;
-  name: string;
-  color: string;
-  documentId: string | null;
-}
-
-type PresenceUpdateHandler = (delta: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => void;
-
 const dialogTitles: Record<DialogState['type'], string> = {
   'create-note': '新建笔记',
   'create-folder': '新建目录',
@@ -86,18 +75,10 @@ const dialogTitles: Record<DialogState['type'], string> = {
   move: '移动到目录',
 };
 
-const PRESENCE_COLORS = ['#e0704a', '#3f9a63', '#3f7fbf', '#a86bc9', '#c99a2e', '#2f9c9c'];
-const PRESENCE_ORIGIN = 'moni-presence';
 const LEGACY_HINT_KEY = 'moni-notes.legacyHint.v1';
 
 // 每个窗口只有启动之后的第一次仓库挂载属于启动恢复，只有这一次后台校验记录为启动阶段
 let startupScanTaken = false;
-
-function presenceColor(seed: string) {
-  let hash = 0;
-  for (let index = 0; index < seed.length; index += 1) hash = (hash * 31 + seed.charCodeAt(index)) >>> 0;
-  return PRESENCE_COLORS[hash % PRESENCE_COLORS.length];
-}
 
 function targetParentId(location: NodeLocation | null) {
   if (!location) return null;
@@ -181,8 +162,6 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [revealToken, setRevealToken] = useState(0);
-  const [deviceName, setDeviceName] = useState('我');
-  const [peers, setPeers] = useState<PresencePeer[]>([]);
   const [legacyHint, setLegacyHint] = useState(() => legacyAvailable && localStorage.getItem(LEGACY_HINT_KEY) !== 'dismissed');
   // 每次重试都创建新的延迟加载组件，失败的模块加载不会被缓存
   const [editorRetry, setEditorRetry] = useState(0);
@@ -214,6 +193,9 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     window.clearTimeout(saveTimer.current);
     await vaultApi.sessionSaveUi(vaultId, { ...uiRef.current, scrollTop: scrollTopRef.current });
   }, [vaultId]);
+
+  const { peers, detach: detachPresence } = useVaultPresence(vaultId, ui.openDocumentId, releasedRef);
+  const { release } = useVaultLifecycle(vaultId, saveUiNow, setSwitching, releasedRef, detachPresence);
 
   const scheduleUiSave = useCallback(() => {
     window.clearTimeout(saveTimer.current);
@@ -262,110 +244,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     const startupScan = !startupScanTaken;
     startupScanTaken = true;
     void vaultApi.startScan(vaultId, startupScan).catch((error: unknown) => showNotice(`后台扫描无法启动：${failureMessage(error)}`, 'error'));
-    void vaultApi.syncProfile(vaultId)
-      .then((view) => {
-        setDeviceName(view.profile.deviceName.trim() || '协作者');
-        setSync(view.state);
-      })
-      .catch((error: unknown) => showNotice(`同步配置无法读取：${failureMessage(error)}`, 'error'));
   }, []);
-
-  // 关闭窗口之前先完成正文与界面会话的保存
-  useEffect(() => {
-    const current = getCurrentWindow();
-    let unlisten: (() => void) | undefined;
-    let closing = false;
-    void current.onCloseRequested(async (event) => {
-      if (closing) return;
-      event.preventDefault();
-      closing = true;
-      setSwitching(true);
-      try {
-        await flushVaultDocuments(vaultId);
-        await saveUiNow();
-      } catch (error) {
-        // 未保存的正文仍保留在本机的文档存储中，下次打开时继续保存；窗口必须能够关闭
-        console.error('关闭窗口前无法完成保存', error);
-      } finally {
-        await current.destroy();
-      }
-    }).then((stop) => {
-      unlisten = stop;
-    });
-    return () => {
-      unlisten?.();
-    };
-  }, [vaultId, saveUiNow]);
-
-  // 协作状态使用仓库级别的独立文档，只保存“谁正在查看哪一篇笔记”，不进入正文同步
-  const presenceRef = useRef<{ doc: Y.Doc; awareness: Awareness; onUpdate: PresenceUpdateHandler } | null>(null);
-  useEffect(() => {
-    const doc = new Y.Doc();
-    const awareness = new Awareness(doc);
-    const onUpdate: PresenceUpdateHandler = (delta, origin) => {
-      if (origin === PRESENCE_ORIGIN || releasedRef.current) return;
-      const update = encodeAwarenessUpdate(awareness, delta.added.concat(delta.updated, delta.removed));
-      void vaultApi.publishPresence(vaultId, Array.from(update)).catch((error: unknown) => showNotice(`协作状态无法发送：${failureMessage(error)}`, 'error'));
-    };
-    const onChange = () => {
-      const next: PresencePeer[] = [];
-      awareness.getStates().forEach((state, clientId) => {
-        if (clientId === awareness.clientID) return;
-        next.push({
-          clientId,
-          name: typeof state.name === 'string' ? state.name : '协作者',
-          color: typeof state.color === 'string' ? state.color : PRESENCE_COLORS[0],
-          documentId: typeof state.documentId === 'string' ? state.documentId : null,
-        });
-      });
-      setPeers(next);
-    };
-    awareness.on('update', onUpdate);
-    awareness.on('change', onChange);
-    presenceRef.current = { doc, awareness, onUpdate };
-    return () => {
-      awareness.off('update', onUpdate);
-      awareness.off('change', onChange);
-      awareness.destroy();
-      doc.destroy();
-      presenceRef.current = null;
-    };
-  }, [vaultId]);
-
-  useEffect(() => {
-    const presence = presenceRef.current;
-    if (!presence) return;
-    presence.awareness.setLocalStateField('name', deviceName);
-    presence.awareness.setLocalStateField('color', presenceColor(deviceName));
-  }, [deviceName]);
-
-  useEffect(() => {
-    presenceRef.current?.awareness.setLocalStateField('documentId', ui.openDocumentId);
-  }, [ui.openDocumentId]);
-
-  const detachPresence = useCallback(() => {
-    const presence = presenceRef.current;
-    if (presence) presence.awareness.off('update', presence.onUpdate);
-  }, []);
-
-  /** 保存并释放当前仓库的界面资源。任何一步失败都在释放之前停止，当前仓库继续可用。 */
-  const release = useCallback(async () => {
-    if (releasedRef.current) return;
-    setSwitching(true);
-    holdVaultDocuments(vaultId);
-    try {
-      await flushVaultDocuments(vaultId);
-      await saveUiNow();
-      await releaseVaultDocuments(vaultId);
-    } catch (error) {
-      resumeVaultDocuments(vaultId);
-      setSwitching(false);
-      throw new Error(`当前仓库的内容没有保存成功，仓库保持不变。${failureMessage(error)}`);
-    }
-    releasedRef.current = true;
-    markdownWorker.release();
-    detachPresence();
-  }, [vaultId, saveUiNow, detachPresence]);
 
   const actions = useVaultActions({
     beforeOpen: release,
@@ -380,7 +259,6 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     let unlistenError: (() => void) | undefined;
     let unlistenScan: (() => void) | undefined;
     let unlistenSync: (() => void) | undefined;
-    let unlistenPresence: (() => void) | undefined;
     void onVaultChange((event) => {
       // 仓库的资源释放之后不再跟随目录变化，这个界面即将被目标仓库替换
       if (!alive || event.vaultId !== vaultId || releasedRef.current) return;
@@ -424,20 +302,12 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       if (alive) unlistenSync = unlisten;
       else unlisten();
     });
-    void onPresence((event) => {
-      const presence = presenceRef.current;
-      if (alive && presence && event.vaultId === vaultId) applyAwarenessUpdate(presence.awareness, new Uint8Array(event.update), PRESENCE_ORIGIN);
-    }).then((unlisten) => {
-      if (alive) unlistenPresence = unlisten;
-      else unlisten();
-    });
     return () => {
       alive = false;
       unlistenChange?.();
       unlistenError?.();
       unlistenScan?.();
       unlistenSync?.();
-      unlistenPresence?.();
     };
   }, [vaultId]);
 
@@ -583,32 +453,6 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     showNotice(`「${node.name}」已移入回收站。`);
   }
 
-  async function updateLinksAfterRename(oldName: string, newName: string) {
-    const documents = await Promise.all(listNotes(vault.nodes).map(async (note) => {
-      const session = await openDocument(note);
-      return { note, noteId: note.id, source: session.text.toString() };
-    }));
-    const results = await markdownWorker.renameWikiLinks(documents, oldName, newName);
-    let updated = 0;
-    for (const result of results) {
-      if (result.edits.length === 0) continue;
-      const document = documents.find((item) => item.noteId === result.noteId);
-      if (!document) throw new Error('链接更新找不到目标文档。');
-      await flushDocument(document.noteId);
-      const session = await openDocument(document.note);
-      if (session.text.toString() !== document.source) throw new Error(`「${document.note.name}」在重命名期间发生变化，链接更新已中止。`);
-      session.doc.transact(() => {
-        [...result.edits].sort((left, right) => right.from - left.from).forEach((edit) => {
-          session.text.delete(edit.from, edit.to - edit.from);
-          session.text.insert(edit.from, edit.insert);
-        });
-      });
-      await flushDocument(document.noteId);
-      updated += result.edits.length;
-    }
-    if (updated > 0) showNotice(`名称已更新，同时修改了 ${updated} 处内部链接。`);
-  }
-
   async function submitDialog() {
     if (!dialog || ['trash', 'delete'].includes(dialog.type)) return;
     const name = dialogName.trim();
@@ -630,10 +474,9 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         if (!location) throw new Error('找不到要重命名的内容。');
         const error = getNameError(name, siblings, location.node.id);
         if (error) throw new Error(error);
-        const oldName = location.node.name;
-        applyResult(await vaultApi.renameNode(vaultId, location.node.id, name, vault.treeRevision, crypto.randomUUID()));
+        if (location.node.kind === 'note') await flushVaultDocuments(vaultId);
+        applyResult(await vaultApi.renameNode(vaultId, location.node.id, name, vault.treeRevision, crypto.randomUUID(), location.node.kind === 'note' && settings.files.updateLinksOnRename));
         setDialog(null);
-        if (location.node.kind === 'note' && settings.files.updateLinksOnRename && oldName !== name) await updateLinksAfterRename(oldName, name);
         return;
       }
       const error = getNameError(name, siblings);

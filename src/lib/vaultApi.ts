@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { BootStage } from './boot';
+import type { InstalledPlugin } from '../plugins/types';
 import type {
   ActiveVault,
   Backlink,
@@ -101,15 +102,24 @@ export const vaultApi = {
   publishPresence: (vaultId: string, update: number[]) => call<void>('presence_publish', { vaultId, update }),
   createNote: (vaultId: string, parentId: string | null, name: string, initialContent: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('note_create', { request: { vaultId, parentId, name, initialContent, baseTreeRevision, operationId } }),
   createFolder: (vaultId: string, parentId: string | null, name: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('folder_create', { vaultId, parentId, name, baseTreeRevision, operationId }),
-  renameNode: (vaultId: string, nodeId: string, name: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('node_rename', { vaultId, nodeId, name, baseTreeRevision, operationId }),
+  renameNode: (vaultId: string, nodeId: string, name: string, baseTreeRevision: number, operationId: string, updateLinks = false) => call<NodeOperationResult>('node_rename', { request: { vaultId, nodeId, name, baseTreeRevision, operationId, updateLinks } }),
   moveNode: (vaultId: string, nodeId: string, targetFolderId: string | null, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('node_move', { vaultId, nodeId, targetFolderId, baseTreeRevision, operationId }),
   duplicateNode: (vaultId: string, nodeId: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('node_duplicate', { vaultId, nodeId, baseTreeRevision, operationId }),
   deleteNode: (vaultId: string, nodeId: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('node_delete', { vaultId, nodeId, baseTreeRevision, operationId }),
   restoreTrash: (vaultId: string, trashEntryId: string, targetFolderId: string | null, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('trash_restore', { vaultId, trashEntryId, targetFolderId, baseTreeRevision, operationId }),
   importAsset: (vaultId: string, noteId: string, originalName: string, data: number[], baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('asset_import', { request: { vaultId, noteId, originalName, data, baseTreeRevision, operationId } }),
   readDocument: (vaultId: string, documentId: string) => call<DocumentSnapshot>('document_read', { vaultId, documentId }),
+  applyDocument: (vaultId: string, documentId: string, updates: number[][], baseRevision: number, operationId: string) => call<DocumentSnapshot>('document_apply', { vaultId, documentId, updates, baseRevision, operationId }),
   saveDocument: (vaultId: string, documentId: string, content: string, baseRevision: number, operationId: string) => call<DocumentSnapshot>('document_save', { vaultId, documentId, content, baseRevision, operationId }),
   trashList: (vaultId: string) => call<TrashEntry[]>('trash_list', { vaultId }),
+  pluginManifestSchema: () => call<Record<string, unknown>>('plugin_manifest_schema'),
+  pluginImport: (source: string) => call<InstalledPlugin>('plugin_import', { source }),
+  pluginList: () => call<InstalledPlugin[]>('plugin_list'),
+  pluginSetEnabled: (pluginId: string, enabled: boolean) => call<InstalledPlugin>('plugin_set_enabled', { pluginId, enabled }),
+  pluginRemove: (pluginId: string) => call<void>('plugin_remove', { pluginId }),
+  pluginReadResource: (pluginId: string, path: string) => call<number[]>('plugin_read_resource', { pluginId, path }),
+  pluginStorageGet: (pluginId: string, key: string) => call<unknown>('plugin_storage_get', { pluginId, key }),
+  pluginStorageSet: (pluginId: string, key: string, value: unknown) => call<void>('plugin_storage_set', { pluginId, key, value }),
 };
 
 type EventListener<T> = (payload: T) => void;
@@ -149,6 +159,7 @@ const sources = {
   session: new EventSource<null>('session-changed'),
   sync: new EventSource<SyncState>('vault-sync-changed'),
   presence: new EventSource<PresenceEvent>('vault-presence'),
+  plugins: new EventSource<null>('plugins-changed'),
 };
 
 export function onVaultChange(listener: (event: VaultChangeEvent) => void): Promise<UnlistenFn> {
@@ -173,4 +184,8 @@ export function onSyncChanged(listener: (state: SyncState) => void): Promise<Unl
 
 export function onPresence(listener: (event: PresenceEvent) => void): Promise<UnlistenFn> {
   return sources.presence.subscribe(listener);
+}
+
+export function onPluginsChanged(listener: () => void): Promise<UnlistenFn> {
+  return sources.plugins.subscribe(() => listener());
 }

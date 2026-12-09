@@ -1,0 +1,56 @@
+{
+  "apiVersion": 1,
+  "id": "local-counter",
+  "name": "本地计数器",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.0",
+  "description": "验证主题、命令、视图、存储和权限边界",
+  "main": "main.js",
+  "permissions": ["storage"],
+  "networkDomains": [],
+  "themes": [
+    {
+      "id": "ocean",
+      "label": "本地海洋",
+      "tokens": {
+        "light": {
+          "--animal-primary-color": "#187f8c",
+          "--animal-primary-color-hover": "#2696a4",
+          "--animal-primary-color-active": "#07515a",
+          "--animal-primary-color-bg": "#d9f6f1",
+          "--moni-accent-deep": "#07515a",
+          "--moni-on-accent": "#ffffff"
+        },
+        "dark": {
+          "--animal-primary-color": "#55c6d3",
+          "--animal-primary-color-hover": "#7fdce5",
+          "--animal-primary-color-active": "#a0e5ec",
+          "--animal-primary-color-bg": "#173f44",
+          "--moni-accent-deep": "#55c6d3",
+          "--moni-on-accent": "#052b27"
+        }
+      }
+    }
+  ],
+  "commands": [
+    {
+      "id": "increment",
+      "title": "本地计数器加一",
+      "description": "通过插件独立存储增加计数",
+      "defaultBinding": "Ctrl+Shift+P"
+    },
+    {
+      "id": "denied-read",
+      "title": "验证未授权读取",
+      "description": "尝试读取文档并记录宿主的权限拒绝"
+    }
+  ],
+  "views": [
+    {
+      "id": "counter",
+      "title": "插件计数视图",
+      "slot": "rightPanel"
+    }
+  ],
+  "events": []
+}

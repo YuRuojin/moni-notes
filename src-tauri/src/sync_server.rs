@@ -1,3 +1,4 @@
+use crate::documents;
 use crate::model::{CommandError, CoreResult, SYNC_PROTOCOL_VERSION};
 use crate::sync::{ClientMessage, Hello, Rejection, ServerMessage, SyncOperation};
 use futures_util::{SinkExt, StreamExt};
@@ -108,12 +109,33 @@ impl Store {
                      revision INTEGER NOT NULL,
                      path TEXT NOT NULL,
                      content TEXT,
+                     updates_json TEXT NOT NULL DEFAULT '[]',
                      updated_at TEXT NOT NULL,
                      device_id TEXT NOT NULL
                  );
-                 CREATE INDEX IF NOT EXISTS changes_vault_seq ON changes(vault_id, seq);",
+                 CREATE INDEX IF NOT EXISTS changes_vault_seq ON changes(vault_id, seq);
+                 CREATE TABLE IF NOT EXISTS document_states (
+                     vault_id TEXT NOT NULL,
+                     document_id TEXT NOT NULL,
+                     state BLOB NOT NULL,
+                     state_vector BLOB NOT NULL,
+                     PRIMARY KEY (vault_id, document_id)
+                 );",
             )
             .map_err(|error| format!("无法初始化服务端 SQLite：{error}"))?;
+        let mut statement = connection.prepare("PRAGMA table_info(changes)")?;
+        let has_updates = statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<Vec<_>, _>>()?
+            .iter()
+            .any(|name| name == "updates_json");
+        drop(statement);
+        if !has_updates {
+            connection.execute(
+                "ALTER TABLE changes ADD COLUMN updates_json TEXT NOT NULL DEFAULT '[]'",
+                [],
+            )?;
+        }
         Ok(Self {
             connection: Mutex::new(connection),
             bootstrap_token: bootstrap_token.to_string(),
@@ -162,16 +184,19 @@ impl Store {
                 )?;
             }
         }
-        let device: Option<(String, i64)> = transaction
+        let device: Option<(String, String, i64)> = transaction
             .query_row(
-                "SELECT token_hash, revoked FROM devices WHERE device_id = ?1",
+                "SELECT vault_id, token_hash, revoked FROM devices WHERE device_id = ?1",
                 params![hello.device_id],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()?;
         match device {
-            Some((_, 1)) => return Err(rejected("unauthorized", "设备已经被撤销。".into())),
-            Some((stored, _)) => {
+            Some((_, _, 1)) => return Err(rejected("unauthorized", "设备已经被撤销。".into())),
+            Some((device_vault, stored, _)) => {
+                if device_vault != hello.vault_id {
+                    return Err(rejected("forbidden", "设备没有访问这个仓库的权限。".into()));
+                }
                 if stored != token_hash(&hello.device_id, &hello.token) {
                     return Err(rejected("unauthorized", "设备凭据无效。".into()));
                 }
@@ -215,7 +240,7 @@ impl Store {
             .unwrap_or(0)
     }
 
-    /// 在单个 SQLite 事务内提交一批操作。修订与服务器当前值不一致时拒绝，不覆盖。
+    /// 在单个 SQLite 事务内结算一批操作。正文更新通过 CRDT 合并，删除仍检查结构修订。
     fn push(
         &self,
         vault_id: &str,
@@ -256,8 +281,8 @@ impl Store {
             }
             let seen: Option<i64> = transaction
                 .query_row(
-                    "SELECT 1 FROM changes WHERE operation_id = ?1",
-                    params![operation.operation_id],
+                    "SELECT 1 FROM changes WHERE vault_id = ?1 AND operation_id = ?2",
+                    params![vault_id, operation.operation_id],
                     |row| row.get(0),
                 )
                 .optional()?;
@@ -265,37 +290,50 @@ impl Store {
                 acks.push(operation.operation_id.clone());
                 continue;
             }
-            let current: Option<i64> = transaction
+            let current: Option<(i64, String)> = transaction
                 .query_row(
-                    "SELECT revision FROM documents WHERE vault_id = ?1 AND document_id = ?2",
+                    "SELECT revision, content FROM documents WHERE vault_id = ?1 AND document_id = ?2",
                     params![vault_id, operation.document_id],
-                    |row| row.get(0),
+                    |row| Ok((row.get(0)?, row.get(1)?)),
                 )
                 .optional()?;
+            let mut stored = operation.clone();
             match operation.kind.as_str() {
                 "put" => {
-                    let Some(content) = &operation.content else {
-                        rejections.push(reject("invalid", "文档操作缺少正文。".into()));
-                        continue;
-                    };
-                    let expected = current.unwrap_or(0);
-                    if operation.base_revision != expected {
-                        rejections.push(reject(
-                            "conflict",
-                            format!(
-                                "服务器上的修订为 {expected}，与提交所基于的修订 {} 不一致。",
-                                operation.base_revision
-                            ),
-                        ));
+                    if current.is_none()
+                        && operation.content.is_none()
+                        && operation.updates.is_empty()
+                    {
+                        rejections.push(reject("invalid", "新文档缺少正文或增量更新。".into()));
                         continue;
                     }
+                    let state: Option<Vec<u8>> = transaction
+                        .query_row(
+                            "SELECT state FROM document_states WHERE vault_id = ?1 AND document_id = ?2",
+                            params![vault_id, operation.document_id],
+                            |row| row.get(0),
+                        )
+                        .optional()?;
+                    let baseline = current
+                        .as_ref()
+                        .map(|(_, content)| content.as_str())
+                        .or(operation.content.as_deref())
+                        .unwrap_or_default();
+                    let document =
+                        documents::apply_updates(state.as_deref(), baseline, &operation.updates)?;
+                    let revision = current.map_or(operation.revision, |(revision, _)| revision + 1);
+                    stored.revision = revision;
                     transaction.execute(
                         "INSERT OR REPLACE INTO documents (vault_id, document_id, path, content, revision, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                        params![vault_id, operation.document_id, operation.path, content, operation.revision, operation.updated_at],
+                        params![vault_id, operation.document_id, operation.path, document.content, revision, operation.updated_at],
+                    )?;
+                    transaction.execute(
+                        "INSERT OR REPLACE INTO document_states (vault_id, document_id, state, state_vector) VALUES (?1, ?2, ?3, ?4)",
+                        params![vault_id, operation.document_id, document.state, document.state_vector],
                     )?;
                 }
                 "remove" => {
-                    if let Some(revision) = current {
+                    if let Some((revision, _)) = current {
                         if operation.base_revision != revision {
                             rejections.push(reject(
                                 "conflict",
@@ -310,6 +348,10 @@ impl Store {
                             "DELETE FROM documents WHERE vault_id = ?1 AND document_id = ?2",
                             params![vault_id, operation.document_id],
                         )?;
+                        transaction.execute(
+                            "DELETE FROM document_states WHERE vault_id = ?1 AND document_id = ?2",
+                            params![vault_id, operation.document_id],
+                        )?;
                     }
                 }
                 other => {
@@ -318,17 +360,18 @@ impl Store {
                 }
             }
             transaction.execute(
-                "INSERT INTO changes (vault_id, operation_id, kind, document_id, base_revision, revision, path, content, updated_at, device_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO changes (vault_id, operation_id, kind, document_id, base_revision, revision, path, content, updates_json, updated_at, device_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 params![
                     vault_id,
-                    operation.operation_id,
-                    operation.kind,
-                    operation.document_id,
-                    operation.base_revision,
-                    operation.revision,
-                    operation.path,
-                    operation.content,
-                    operation.updated_at,
+                    stored.operation_id,
+                    stored.kind,
+                    stored.document_id,
+                    stored.base_revision,
+                    stored.revision,
+                    stored.path,
+                    stored.content,
+                    serde_json::to_string(&stored.updates).map_err(|error| error.to_string())?,
+                    stored.updated_at,
                     device_id
                 ],
             )?;
@@ -344,7 +387,7 @@ impl Store {
             .lock()
             .map_err(|_| "服务端数据库锁已失效。".to_string())?;
         let mut statement = connection.prepare(
-            "SELECT operation_id, kind, document_id, base_revision, revision, path, content, updated_at, seq
+            "SELECT operation_id, kind, document_id, base_revision, revision, path, content, updates_json, updated_at, seq
              FROM changes WHERE vault_id = ?1 AND seq > ?2 ORDER BY seq LIMIT ?3",
         )?;
         let vault = vault_id.to_string();
@@ -352,6 +395,9 @@ impl Store {
             statement.query_map(params![vault_id, since, (PAGE + 1) as i64], move |row| {
                 let kind: String = row.get(1)?;
                 let content: Option<String> = row.get(6)?;
+                let updates_text: String = row.get(7)?;
+                let updates = serde_json::from_str(&updates_text)
+                    .map_err(|_| rusqlite::Error::InvalidQuery)?;
                 Ok((
                     SyncOperation {
                         operation_id: row.get(0)?,
@@ -362,9 +408,10 @@ impl Store {
                         revision: row.get(4)?,
                         path: row.get(5)?,
                         content,
-                        updated_at: row.get(7)?,
+                        updates,
+                        updated_at: row.get(8)?,
                     },
-                    row.get::<_, i64>(8)?,
+                    row.get::<_, i64>(9)?,
                 ))
             })?;
         let mut page = Vec::new();
@@ -518,14 +565,18 @@ async fn handle(
                         let pushed =
                             store_call(move || worker.push(&vault, &device, &operations)).await;
                         match pushed {
-                            Ok((acks, rejections)) if acks.is_empty() => {
-                                text_message(&ServerMessage::Rejected { rejections })
-                            }
-                            Ok((acks, _)) => {
+                            Ok((acks, rejections)) => {
                                 let cursor = store.cursor(&vault_id);
-                                broadcast(&room, ServerMessage::Notify { cursor }, connection_id);
-                                text_message(&ServerMessage::Ack {
+                                if !acks.is_empty() {
+                                    broadcast(
+                                        &room,
+                                        ServerMessage::Notify { cursor },
+                                        connection_id,
+                                    );
+                                }
+                                text_message(&ServerMessage::Settled {
                                     operation_ids: acks,
+                                    rejections,
                                     cursor,
                                 })
                             }
@@ -578,4 +629,136 @@ pub async fn bind(
         }
     };
     Ok((address, serve))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::DocumentPut;
+
+    fn root(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("项目根目录")
+            .join(".scratch")
+            .join(format!("sync-server-test-{name}-{}", uuid::Uuid::new_v4()))
+    }
+
+    fn hello(vault_id: &str, device_id: &str) -> Hello {
+        Hello {
+            protocol: SYNC_PROTOCOL_VERSION,
+            vault_id: vault_id.into(),
+            team_id: "team".into(),
+            device_id: device_id.into(),
+            device_name: "测试设备".into(),
+            token: "pair-code".into(),
+        }
+    }
+
+    #[test]
+    fn device_identity_is_scoped_to_its_vault() {
+        let root = root("authorization");
+        let store = Store::open(&root, "pair-code").unwrap();
+        store.authenticate(&hello("vault-a", "device-a")).unwrap();
+        let error = store
+            .authenticate(&hello("vault-b", "device-a"))
+            .unwrap_err();
+        assert_eq!(error.code, "forbidden");
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn incremental_update_changes_materialized_server_content() {
+        let root = root("incremental");
+        let store = Store::open(&root, "pair-code").unwrap();
+        store.authenticate(&hello("vault-a", "device-a")).unwrap();
+        let baseline = SyncOperation::put(
+            "create",
+            "vault-a",
+            DocumentPut {
+                document_id: "document",
+                base_revision: 0,
+                revision: 1,
+                path: "笔记.md",
+                content: "初稿",
+                updated_at: "2026-12-09T00:00:00Z",
+            },
+        );
+        store.push("vault-a", "device-a", &[baseline]).unwrap();
+        let state: Vec<u8> = store
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT state FROM document_states WHERE vault_id = 'vault-a' AND document_id = 'document'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let changed = documents::replace_content(Some(&state), "初稿", "修改后").unwrap();
+        let update = SyncOperation::update(
+            "update",
+            "vault-a",
+            DocumentPut {
+                document_id: "document",
+                base_revision: 1,
+                revision: 2,
+                path: "笔记.md",
+                content: "修改后",
+                updated_at: "2026-12-09T00:00:01Z",
+            },
+            changed.update,
+        );
+        store.push("vault-a", "device-a", &[update]).unwrap();
+        let content: String = store
+            .connection
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT content FROM documents WHERE vault_id = 'vault-a' AND document_id = 'document'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(content, "修改后");
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn mixed_batch_returns_successes_and_rejections() {
+        let root = root("settlement");
+        let store = Store::open(&root, "pair-code").unwrap();
+        store.authenticate(&hello("vault-a", "device-a")).unwrap();
+        let operation = |id: &str, path: &str| {
+            SyncOperation::put(
+                id,
+                "vault-a",
+                DocumentPut {
+                    document_id: id,
+                    base_revision: 0,
+                    revision: 1,
+                    path,
+                    content: "正文",
+                    updated_at: "2026-12-09T00:00:00Z",
+                },
+            )
+        };
+        let (acks, rejections) = store
+            .push(
+                "vault-a",
+                "device-a",
+                &[
+                    operation("valid", "有效.md"),
+                    operation("invalid", "../越界.md"),
+                ],
+            )
+            .unwrap();
+        assert_eq!(acks, vec!["valid"]);
+        assert_eq!(rejections.len(), 1);
+        assert_eq!(rejections[0].operation_id, "invalid");
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
+    }
 }
