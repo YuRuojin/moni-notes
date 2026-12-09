@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use url::Url;
 
 /// 非活动仓库两次后台增量同步之间的间隔。活动仓库使用常驻连接。
 pub const BACKGROUND_INTERVAL: Duration = Duration::from_secs(30);
@@ -221,6 +222,7 @@ pub struct Runtime {
     pub conflicts: usize,
 }
 
+#[derive(Debug)]
 pub struct SyncFailure {
     pub status: SyncStatus,
     pub message: String,
@@ -250,6 +252,8 @@ fn mode_from_text(value: Option<&str>) -> SyncMode {
     match value {
         Some("personalServer") => SyncMode::PersonalServer,
         Some("teamServer") => SyncMode::TeamServer,
+        Some("webDav") => SyncMode::WebDav,
+        Some("plugin") => SyncMode::Plugin,
         _ => SyncMode::LocalOnly,
     }
 }
@@ -264,7 +268,7 @@ pub fn load_profile(
 ) -> CoreResult<SyncProfile> {
     let path = profile_path(root);
     if path.exists() {
-        let profile: SyncProfile = storage::read_json(&path).map_err(|error| {
+        let mut profile: SyncProfile = storage::read_json(&path).map_err(|error| {
             CommandError::new(
                 "sync-profile-invalid",
                 format!(
@@ -273,7 +277,10 @@ pub fn load_profile(
                 ),
             )
         })?;
-        if profile.version != SYNC_PROFILE_VERSION || profile.vault_id != record.id {
+        if profile.version == 0
+            || profile.version > SYNC_PROFILE_VERSION
+            || profile.vault_id != record.id
+        {
             return Err(CommandError::new(
                 "sync-profile-invalid",
                 format!(
@@ -281,6 +288,16 @@ pub fn load_profile(
                     path.display()
                 ),
             ));
+        }
+        if profile.version < SYNC_PROFILE_VERSION {
+            profile.version = SYNC_PROFILE_VERSION;
+            if persist {
+                storage::write_json(&path, &profile)?;
+                let verified: SyncProfile = storage::read_json(&path)?;
+                if verified != profile {
+                    return Err("同步配置升级后的重新读取校验失败。".into());
+                }
+            }
         }
         return Ok(profile);
     }
@@ -317,25 +334,45 @@ pub fn load_profile(
     state.bump_profile_version();
     Ok(profile)
 }
-/// 服务器地址必须是 `ws://` 或 `wss://`，开启加密要求时只接受 `wss://`。
+/// 地址与加密规则由当前同步方式决定；插件提供者使用自己的结构化设置。
 pub fn validate_server_url(profile: &SyncProfile) -> CoreResult<()> {
     if !profile.network_enabled() {
         return Ok(());
     }
+    if profile.mode == SyncMode::Plugin {
+        if profile.provider_id.trim().is_empty() {
+            return Err(CommandError::new(
+                "sync-provider-required",
+                "请选择同步插件提供者。",
+            ));
+        }
+        return Ok(());
+    }
     let url = profile.server_url.trim();
     let lower = url.to_lowercase();
-    let secure = lower.starts_with("wss://");
-    let plain = lower.starts_with("ws://");
-    if !(secure || plain) || url.len() <= (if secure { 6 } else { 5 }) {
+    let (secure, plain, example) = if profile.mode == SyncMode::WebDav {
+        (
+            lower.starts_with("https://"),
+            lower.starts_with("http://"),
+            "https://notes.example.com/dav/",
+        )
+    } else {
+        (
+            lower.starts_with("wss://"),
+            lower.starts_with("ws://"),
+            "wss://notes.example.com/sync",
+        )
+    };
+    if !(secure || plain) || Url::parse(url).is_err() {
         return Err(CommandError::new(
             "sync-server-url",
-            "请输入完整的 WebSocket 地址，例如 wss://notes.example.com/sync。",
+            format!("请输入完整地址，例如 {example}"),
         ));
     }
     if profile.require_tls && !secure {
         return Err(CommandError::new(
             "sync-server-url",
-            "当前设置要求使用 wss:// 加密连接。",
+            "当前设置要求使用加密连接。",
         ));
     }
     if profile.mode == SyncMode::TeamServer && profile.team_id.trim().is_empty() {
@@ -430,6 +467,9 @@ pub fn save_profile(
         profile.token = previous.token.clone();
     }
     validate_server_url(&profile)?;
+    if profile.mode == SyncMode::Plugin {
+        crate::plugins::provider(state, &profile.provider_id)?;
+    }
     let mut database = vault::connection(&root)?;
     let path = profile_path(&root);
     storage::write_json(&path, &profile)?;
@@ -437,7 +477,13 @@ pub fn save_profile(
     if verified != profile {
         return Err("同步配置保存后的重新读取校验失败。".into());
     }
-    if profile.network_enabled() && !previous.network_enabled() && read_cursor(&database)?.is_none()
+    if matches!(
+        profile.mode,
+        SyncMode::PersonalServer | SyncMode::TeamServer
+    ) && !matches!(
+        previous.mode,
+        SyncMode::PersonalServer | SyncMode::TeamServer
+    ) && read_cursor(&database)?.is_none()
     {
         enqueue_baseline(&mut database, &root, vault_id)?;
     }
@@ -1041,9 +1087,16 @@ pub fn state_for(
     let mut pending = 0;
     let mut conflicts = 0;
     if profile.network_enabled() && root.exists() {
-        let database = vault::connection(root)?;
-        pending = pending_count(&database)?;
-        conflicts = conflict_count(&database)?;
+        if profile.mode == SyncMode::WebDav {
+            conflicts = crate::webdav::conflict_count(root);
+        } else if profile.mode == SyncMode::Plugin {
+            pending = runtime.pending;
+            conflicts = runtime.conflicts;
+        } else {
+            let database = vault::connection(root)?;
+            pending = pending_count(&database)?;
+            conflicts = conflict_count(&database)?;
+        }
     }
     {
         let mut runtimes = state
@@ -1625,6 +1678,113 @@ fn with_outbox<T>(
     read(&database)
 }
 
+pub fn authorize_plugin_provider(
+    state: &Arc<AppState>,
+    vault_id: &str,
+    plugin_id: &str,
+) -> CoreResult<String> {
+    let (profile, _) = context_of(state, vault_id, false)?;
+    let expected = format!("plugin:{plugin_id}:");
+    if profile.mode != SyncMode::Plugin || !profile.provider_id.starts_with(&expected) {
+        return Err(CommandError::new(
+            "sync-provider-scope",
+            "这个 Vault 没有启用该插件的同步能力。",
+        ));
+    }
+    crate::plugins::provider(state, &profile.provider_id)?;
+    Ok(profile.provider_id)
+}
+
+pub fn complete_plugin_sync(
+    state: &Arc<AppState>,
+    vault_id: &str,
+    plugin_id: &str,
+    result: PluginSyncResult,
+) -> CoreResult<()> {
+    let (profile, _) = context_of(state, vault_id, false)?;
+    if profile.mode != SyncMode::Plugin
+        || !profile
+            .provider_id
+            .starts_with(&format!("plugin:{plugin_id}:"))
+    {
+        return Err(CommandError::new(
+            "sync-provider-scope",
+            "这个 Vault 没有启用该插件的同步能力。",
+        ));
+    }
+    let mut requests = state
+        .plugin_sync_requests
+        .lock()
+        .map_err(|_| "插件同步请求锁已失效。")?;
+    let active = requests.remove(vault_id);
+    if active.map(|request| request.request_id) != Some(result.request_id.clone()) {
+        return Err(CommandError::new(
+            "sync-provider-request",
+            "插件同步请求已经结束或标识不匹配。",
+        ));
+    }
+    drop(requests);
+    if !matches!(
+        result.status,
+        SyncStatus::Synced | SyncStatus::OfflineWaiting | SyncStatus::Conflict
+    ) {
+        return Err(CommandError::new(
+            "sync-provider-result",
+            "插件同步结果状态无效。",
+        ));
+    }
+    {
+        let mut runtimes = state
+            .sync_runtime
+            .lock()
+            .map_err(|_| "同步状态锁已失效。")?;
+        let runtime = runtimes.entry(vault_id.to_string()).or_default();
+        runtime.pending = result.pending;
+        runtime.conflicts = result.conflicts;
+    }
+    let message = if result.status == SyncStatus::Synced {
+        None
+    } else {
+        result
+            .message
+            .or_else(|| Some("同步插件需要处理当前状态。".into()))
+    };
+    publish(state, vault_id, result.status, message);
+    Ok(())
+}
+
+pub fn pending_plugin_sync(state: &AppState) -> Vec<PluginSyncRequest> {
+    state
+        .plugin_sync_requests
+        .lock()
+        .map(|requests| requests.values().cloned().collect())
+        .unwrap_or_default()
+}
+
+fn request_plugin_sync(
+    state: &Arc<AppState>,
+    vault_id: &str,
+    provider_id: String,
+) -> CoreResult<PassOutcome> {
+    let mut requests = state
+        .plugin_sync_requests
+        .lock()
+        .map_err(|_| "插件同步请求锁已失效。")?;
+    if requests.contains_key(vault_id) {
+        return Ok(PassOutcome::default());
+    }
+    let request = PluginSyncRequest {
+        request_id: uuid::Uuid::new_v4().to_string(),
+        vault_id: vault_id.to_string(),
+        provider_id,
+    };
+    requests.insert(vault_id.to_string(), request.clone());
+    drop(requests);
+    publish(state, vault_id, SyncStatus::Syncing, None);
+    state.emit(CoreEvent::PluginSyncRequested(request));
+    Ok(PassOutcome::default())
+}
+
 /// 与服务器完成一轮同步：握手、推送待发送操作、拉取远端变化。
 /// `realtime` 为 true 时保持连接，直到仓库不再是任何窗口的活动仓库或连接中断。
 pub async fn run_connection(
@@ -1651,7 +1811,15 @@ pub async fn run_connection(
         return Ok(PassOutcome::default());
     }
     publish(state, vault_id, SyncStatus::Syncing, None);
-    let result = sync_session(state, vault_id, &root, &profile, realtime).await;
+    let result = if profile.mode == SyncMode::Plugin {
+        request_plugin_sync(state, vault_id, profile.provider_id.clone())
+            .map_err(|error| SyncFailure::new(SyncStatus::OfflineWaiting, error.message))
+    } else if profile.mode == SyncMode::WebDav {
+        let id = vault_id.to_string();
+        blocking(state, move |state| crate::webdav::run(state, &id)).await
+    } else {
+        sync_session(state, vault_id, &root, &profile, realtime).await
+    };
     if let Err(error) = &result {
         publish(state, vault_id, error.status, Some(error.message.clone()));
     }
@@ -1877,4 +2045,134 @@ impl Scheduler {
 struct CachedProfiles {
     version: u64,
     contexts: Vec<Context>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn plugin_provider_requires_scope_and_completes_once() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join(".scratch")
+            .join(format!("sync-provider-test-{}", uuid::Uuid::new_v4()));
+        let state = Arc::new(AppState::new(root.join("config")).unwrap());
+        let created = vault::create_vault(
+            &state,
+            "main",
+            &root,
+            "同步插件仓库",
+            VaultType::Personal,
+            false,
+        )
+        .unwrap();
+        let manifest = serde_json::json!({
+            "apiVersion": 1,
+            "id": "sync-provider",
+            "name": "同步提供者",
+            "version": "1.0.0",
+            "minAppVersion": "0.1.0",
+            "description": "",
+            "main": "main.js",
+            "permissions": ["sync:manage"],
+            "networkDomains": [],
+            "themes": [],
+            "commands": [],
+            "views": [{ "id": "settings", "title": "同步设置", "slot": "syncSettings" }],
+            "syncProviders": [{
+                "id": "example",
+                "label": "示例同步",
+                "description": "",
+                "settingsView": "settings"
+            }],
+            "events": []
+        });
+        crate::plugins::import_text(
+            &state,
+            BTreeMap::from([
+                (
+                    "manifest.json".into(),
+                    serde_json::to_string(&manifest).unwrap(),
+                ),
+                (
+                    "main.js".into(),
+                    "moni.syncProvider('example', { sync: async () => ({ status: 'synced' }) });"
+                        .into(),
+                ),
+            ]),
+        )
+        .unwrap();
+        let provider_id = "plugin:sync-provider:example";
+        let denied =
+            authorize_plugin_provider(&state, &created.vault.id, "sync-provider").unwrap_err();
+        assert_eq!(denied.code, "sync-provider-scope");
+        let mut profile = SyncProfile::new(&created.vault.id);
+        profile.mode = SyncMode::Plugin;
+        profile.provider_id = provider_id.into();
+        save_profile(&state, &created.vault.id, profile).unwrap();
+        assert_eq!(
+            authorize_plugin_provider(&state, &created.vault.id, "sync-provider").unwrap(),
+            provider_id
+        );
+        assert_eq!(
+            authorize_plugin_provider(&state, &created.vault.id, "other-plugin")
+                .unwrap_err()
+                .code,
+            "sync-provider-scope"
+        );
+
+        let request = request_plugin_sync(&state, &created.vault.id, provider_id.into()).unwrap();
+        assert_eq!(request.pushed, 0);
+        let request_id = state
+            .plugin_sync_requests
+            .lock()
+            .unwrap()
+            .get(&created.vault.id)
+            .unwrap()
+            .request_id
+            .clone();
+        complete_plugin_sync(
+            &state,
+            &created.vault.id,
+            "sync-provider",
+            PluginSyncResult {
+                request_id: request_id.clone(),
+                status: SyncStatus::Synced,
+                message: None,
+                pending: 0,
+                conflicts: 0,
+            },
+        )
+        .unwrap();
+        let (profile, _) = context_of(&state, &created.vault.id, false).unwrap();
+        assert_eq!(
+            state_for(
+                &state,
+                &created.vault.id,
+                &profile,
+                Path::new(&created.vault.root_path),
+            )
+            .unwrap()
+            .status,
+            SyncStatus::Synced
+        );
+        let duplicate = complete_plugin_sync(
+            &state,
+            &created.vault.id,
+            "sync-provider",
+            PluginSyncResult {
+                request_id,
+                status: SyncStatus::Synced,
+                message: None,
+                pending: 0,
+                conflicts: 0,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(duplicate.code, "sync-provider-request");
+        vault::close_all(&state).unwrap();
+    }
 }

@@ -16,6 +16,8 @@ import type {
   NativeInfo,
   NodeOperationResult,
   OpenedVault,
+  PluginSyncRequest,
+  PluginSyncResult,
   PresenceEvent,
   ScanStateEvent,
   SearchResults,
@@ -101,6 +103,14 @@ export const vaultApi = {
   saveSyncProfile: (vaultId: string, profile: SyncProfile) => call<SyncState>('sync_profile_save', { vaultId, profile }),
   startSyncScheduler: () => call<void>('sync_scheduler_start'),
   syncNow: (vaultId: string) => call<SyncState>('sync_run_now', { vaultId }),
+  testSyncConnection: (vaultId: string, profile: SyncProfile) => call<void>('sync_test_connection', { vaultId, profile }),
+  pluginSyncVault: (pluginId: string, vaultId: string) => call<Vault>('plugin_sync_vault', { pluginId, vaultId }),
+  pluginSyncDocumentRead: (pluginId: string, vaultId: string, documentId: string) => call<DocumentSnapshot>('plugin_sync_document_read', { pluginId, vaultId, documentId }),
+  pluginSyncDocumentSave: (pluginId: string, vaultId: string, documentId: string, content: string, baseRevision: number, operationId: string) => call<DocumentSnapshot>('plugin_sync_document_save', { pluginId, vaultId, documentId, content, baseRevision, operationId }),
+  pluginSyncAssetRead: (pluginId: string, vaultId: string, assetId: string) => call<number[]>('plugin_sync_asset_read', { pluginId, vaultId, assetId }),
+  pluginSyncAssetImport: (pluginId: string, vaultId: string, noteId: string, originalName: string, data: number[], baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('plugin_sync_asset_import', { pluginId, request: { vaultId, noteId, originalName, data, baseTreeRevision, operationId } }),
+  pluginSyncComplete: (pluginId: string, vaultId: string, result: PluginSyncResult) => call<void>('plugin_sync_complete', { pluginId, vaultId, result }),
+  pluginSyncPending: () => call<PluginSyncRequest[]>('plugin_sync_pending'),
   publishPresence: (vaultId: string, update: number[]) => call<void>('presence_publish', { vaultId, update }),
   createNote: (vaultId: string, parentId: string | null, name: string, initialContent: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('note_create', { request: { vaultId, parentId, name, initialContent, baseTreeRevision, operationId } }),
   createFolder: (vaultId: string, parentId: string | null, name: string, baseTreeRevision: number, operationId: string) => call<NodeOperationResult>('folder_create', { vaultId, parentId, name, baseTreeRevision, operationId }),
@@ -164,6 +174,7 @@ const sources = {
   sync: new EventSource<SyncState>('vault-sync-changed'),
   presence: new EventSource<PresenceEvent>('vault-presence'),
   plugins: new EventSource<null>('plugins-changed'),
+  pluginSync: new EventSource<PluginSyncRequest>('plugin-sync-requested'),
 };
 
 export function onVaultChange(listener: (event: VaultChangeEvent) => void): Promise<UnlistenFn> {
@@ -192,4 +203,8 @@ export function onPresence(listener: (event: PresenceEvent) => void): Promise<Un
 
 export function onPluginsChanged(listener: () => void): Promise<UnlistenFn> {
   return sources.plugins.subscribe(() => listener());
+}
+
+export function onPluginSyncRequested(listener: (request: PluginSyncRequest) => void): Promise<UnlistenFn> {
+  return sources.pluginSync.subscribe(listener);
 }

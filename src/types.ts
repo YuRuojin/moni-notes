@@ -91,7 +91,7 @@ export interface DeviceSession {
   legacyTargets: Record<string, LegacyTarget>;
 }
 
-export type SyncMode = 'localOnly' | 'personalServer' | 'teamServer';
+export type SyncMode = 'localOnly' | 'personalServer' | 'teamServer' | 'webDav' | 'plugin';
 export type SyncPolicy = 'background' | 'whenOpen';
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offlineWaiting' | 'authFailed' | 'protocolMismatch' | 'paused' | 'conflict';
 
@@ -105,6 +105,8 @@ export interface SyncProfile {
   requireTls: boolean;
   teamId: string;
   token: string;
+  username: string;
+  providerId: string;
   policy: SyncPolicy;
   paused: boolean;
 }
@@ -124,6 +126,20 @@ export interface SyncState {
 export interface SyncProfileView {
   profile: SyncProfile;
   state: SyncState;
+}
+
+export interface PluginSyncRequest {
+  requestId: string;
+  vaultId: string;
+  providerId: string;
+}
+
+export interface PluginSyncResult {
+  requestId: string;
+  status: SyncStatus;
+  message: string | null;
+  pending: number;
+  conflicts: number;
 }
 
 export interface NativeInfo {

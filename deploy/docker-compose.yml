@@ -1,0 +1,33 @@
+services:
+  sync:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    environment:
+      MONI_SYNC_BOOTSTRAP_TOKEN: "${MONI_SYNC_BOOTSTRAP_TOKEN:?请设置初始化配对码}"
+    volumes:
+      - sync-data:/data
+    expose:
+      - "4317"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      sync:
+        condition: service_healthy
+    environment:
+      MONI_SYNC_DOMAIN: "${MONI_SYNC_DOMAIN:?请设置同步服务域名}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  sync-data:
+  caddy-data:
+  caddy-config:

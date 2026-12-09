@@ -10,6 +10,8 @@ import { useApp } from '../app/AppContext';
 import { motionInitial, motionTransition } from '../app/motion';
 import { syncBadge } from '../app/SyncBadge';
 import { PluginSettings } from '../plugins/PluginSettings';
+import { pluginHost } from '../plugins/host';
+import { PluginView } from '../plugins/PluginView';
 import { McpSettings } from './McpSettings';
 import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
 import { showNotice } from '../lib/notify';
@@ -146,6 +148,8 @@ function SyncSection({ vault }: { vault: Vault }) {
   const [error, setError] = useState('');
   const [test, setTest] = useState<TestState>({ status: 'idle', message: '' });
   const vaultId = vault.id;
+  useSyncExternalStore(pluginHost.subscribe, pluginHost.getRuntimeVersion);
+  const providers = pluginHost.listSyncProviders();
 
   useEffect(() => {
     let active = true;
@@ -216,8 +220,28 @@ function SyncSection({ vault }: { vault: Vault }) {
     }
   }
 
-  function testConnection() {
+  async function testConnection() {
     if (!draft) return;
+    if (draft.mode === 'plugin') {
+      setTest({ status: 'testing', message: '正在运行插件连接测试……' });
+      try {
+        await pluginHost.testSyncProvider(draft.providerId, vaultId);
+        setTest({ status: 'success', message: '插件连接测试通过。' });
+      } catch (reason) {
+        setTest({ status: 'error', message: failureMessage(reason) });
+      }
+      return;
+    }
+    if (draft.mode === 'webDav') {
+      setTest({ status: 'testing', message: '正在读取 WebDAV 目录……' });
+      try {
+        await vaultApi.testSyncConnection(vaultId, draft);
+        setTest({ status: 'success', message: 'WebDAV 目录可以访问。' });
+      } catch (reason) {
+        setTest({ status: 'error', message: failureMessage(reason) });
+      }
+      return;
+    }
     const url = draft.serverUrl.trim();
     const protocol = URL.canParse(url) ? new URL(url).protocol : '';
     if (protocol !== 'ws:' && protocol !== 'wss:') {
@@ -264,11 +288,17 @@ function SyncSection({ vault }: { vault: Vault }) {
   }
   const network = draft.mode !== 'localOnly';
   const badge = syncBadge(state);
-  const modeOptions = vault.vaultType === 'team'
-    ? [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]
-    : [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }];
+  const modeOptions = [
+    ...(vault.vaultType === 'team'
+      ? [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]
+      : [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }, { key: 'webDav', label: 'WebDAV' }]),
+    ...providers.map((provider) => ({ key: provider.id, label: provider.provider.label })),
+  ];
+  const selectedProvider = providers.find((provider) => provider.id === draft.providerId);
+  const providerView = selectedProvider?.plugin.manifest.views.find((view) => view.id === selectedProvider.provider.settingsView);
+  const serverMode = draft.mode === 'personalServer' || draft.mode === 'teamServer';
   const dirty = JSON.stringify(draft) !== JSON.stringify(profile);
-  const policyText = profile.policy === 'background' ? '后台同步：仓库没有打开时也由这台设备的后台任务发送待同步内容。' : '仅在打开时同步：仓库关闭后暂停，下次打开时继续。';
+  const policyText = draft.policy === 'background' ? '后台同步：仓库没有打开时也由这台设备的后台任务处理。' : '仅在打开时同步：仓库关闭后暂停，下次打开时继续。';
 
   return (
     <>
@@ -285,35 +315,55 @@ function SyncSection({ vault }: { vault: Vault }) {
         <Button icon={syncing ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : <Cloud size={16} />} disabled={syncing || !network || state.paused} aria-busy={syncing} onClick={() => void syncNow()}>立即同步</Button>
       </div>
       <SettingRow title="同步方式" description={vault.vaultType !== 'team' && draft.mode === 'teamServer' ? '保存后这个仓库会被标记为团队仓库。' : undefined}>
-        <AnimatedSelect value={draft.mode} onChange={(mode) => updateDraft({ mode: mode as SyncMode })} options={modeOptions} aria-label="同步方式" />
+        <AnimatedSelect
+          value={draft.mode === 'plugin' ? draft.providerId : draft.mode}
+          onChange={(value) => updateDraft(value.startsWith('plugin:')
+            ? { mode: 'plugin', providerId: value }
+            : { mode: value as SyncMode, providerId: '' })}
+          options={modeOptions}
+          aria-label="同步方式"
+        />
       </SettingRow>
       <SettingRow title="同步时机" description={policyText}>
         <AnimatedSelect
-          value={profile.policy}
-          onChange={(policy) => void save({ ...profile, policy: policy as SyncPolicy })}
+          value={draft.policy}
+          onChange={(policy) => updateDraft({ policy: policy as SyncPolicy })}
           options={[{ key: 'background', label: '后台同步' }, { key: 'whenOpen', label: '仅在打开时同步' }]}
           aria-label="同步时机"
           disabled={saving || !network}
         />
       </SettingRow>
       <SettingRow title="暂停同步" description="暂停期间保留服务器配置与待同步内容，恢复后继续发送。">
-        <Switch checked={profile.paused} disabled={saving || !network} onChange={(paused) => void save({ ...profile, paused })} />
+        <Switch checked={draft.paused} disabled={saving || !network} onChange={(paused) => updateDraft({ paused })} />
       </SettingRow>
-      <SettingRow title="服务器地址" description="例如 wss://notes.example.com/sync">
-        <Input value={draft.serverUrl} onChange={(event) => updateDraft({ serverUrl: event.target.value })} placeholder="wss://notes.example.com/sync" disabled={!network} />
-      </SettingRow>
-      <SettingRow title="配对码" description="已保存的配对信息不会回传到页面；留空并保存会沿用当前仓库已有的配对信息。">
-        <Input type="password" autoComplete="off" value={draft.token} onChange={(event) => updateDraft({ token: event.target.value })} placeholder="服务器配对码" disabled={!network} />
-      </SettingRow>
-      {draft.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份保存在仓库中，离线或暂停同步不会清除。"><Input value={draft.teamId} onChange={(event) => updateDraft({ teamId: event.target.value })} placeholder="团队标识" /></SettingRow> : null}
-      <SettingRow title="设备名称"><Input value={draft.deviceName} onChange={(event) => updateDraft({ deviceName: event.target.value })} placeholder="例如：书房的台式机" disabled={!network} /></SettingRow>
-      <SettingRow title="仅使用加密连接" description="开启后只接受 wss:// 地址。"><Switch checked={draft.requireTls} onChange={(requireTls) => updateDraft({ requireTls })} disabled={!network} /></SettingRow>
+      {serverMode || draft.mode === 'webDav' ? (
+        <SettingRow title={draft.mode === 'webDav' ? 'WebDAV 地址' : '服务器地址'}>
+          <Input value={draft.serverUrl} onChange={(event) => updateDraft({ serverUrl: event.target.value })} placeholder={draft.mode === 'webDav' ? 'https://notes.example.com/dav/' : 'wss://notes.example.com/sync'} />
+        </SettingRow>
+      ) : null}
+      {serverMode ? (
+        <SettingRow title="配对码" description="留空保存会沿用当前凭据。">
+          <Input type="password" autoComplete="off" value={draft.token} onChange={(event) => updateDraft({ token: event.target.value })} placeholder="服务器配对码" />
+        </SettingRow>
+      ) : null}
+      {draft.mode === 'webDav' ? (
+        <>
+          <SettingRow title="用户名"><Input autoComplete="username" value={draft.username} onChange={(event) => updateDraft({ username: event.target.value })} placeholder="可选" /></SettingRow>
+          <SettingRow title="密码或应用令牌" description="留空保存会沿用当前凭据。"><Input type="password" autoComplete="current-password" value={draft.token} onChange={(event) => updateDraft({ token: event.target.value })} placeholder="可选" /></SettingRow>
+        </>
+      ) : null}
+      {draft.mode === 'teamServer' ? <SettingRow title="团队标识" description="团队身份保存在仓库中。"><Input value={draft.teamId} onChange={(event) => updateDraft({ teamId: event.target.value })} placeholder="团队标识" /></SettingRow> : null}
+      {serverMode ? <SettingRow title="设备名称"><Input value={draft.deviceName} onChange={(event) => updateDraft({ deviceName: event.target.value })} placeholder="例如：书房电脑" /></SettingRow> : null}
+      {serverMode || draft.mode === 'webDav' ? <SettingRow title="仅使用加密连接"><Switch checked={draft.requireTls} onChange={(requireTls) => updateDraft({ requireTls })} /></SettingRow> : null}
+      {selectedProvider && providerView ? (
+        <PluginView pluginId={selectedProvider.plugin.manifest.id} viewId={providerView.id} title={providerView.title} />
+      ) : null}
       {error ? <div className="sync-test-result is-error" role="alert">{error}</div> : null}
       <div className="sync-actions">
-        <Button disabled={!network || !draft.serverUrl.trim()} onClick={testConnection}>测试连接</Button>
+        <Button disabled={!network || (draft.mode === 'plugin' ? !draft.providerId : !draft.serverUrl.trim())} onClick={() => void testConnection()}>测试连接</Button>
         <Button type="primary" disabled={saving || !dirty} aria-busy={saving} icon={saving ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : undefined} onClick={() => void save(draft)}>保存同步设置</Button>
       </div>
-      <p className="settings-note">连接测试只确认服务器能否完成 WebSocket 握手，不会发送笔记内容。{dirty ? '服务器地址等字段修改后需要保存才会生效。' : ''}</p>
+      <p className="settings-note">{!network ? '当前内容只保存在这台设备。' : serverMode ? '连接测试只验证 WebSocket 握手，不发送笔记。' : draft.mode === 'webDav' ? '连接测试只读取远端目录。' : '插件测试由当前提供者执行。'}{dirty ? ' 修改后需要保存才会生效。' : ''}</p>
       {test.message ? <div className={`sync-test-result is-${test.status}`} role="status">{test.message}</div> : null}
     </>
   );

@@ -1,7 +1,7 @@
 # PRD-006：扩展能力、主题与性能
 
 Status: accepted
-Updated: 2026-12-09
+Updated: 2026-12-10
 
 ## 模块依赖规则
 
@@ -92,8 +92,9 @@ Updated: 2026-12-09
 - `PLUGIN-012` 插件包包含 `manifest.json`，声明稳定标识、版本、最低应用版本、权限、Worker 入口、主题、命令、视图与事件；引用文件缺失或路径越界时拒绝导入。
 - `PLUGIN-013` 插件文件与启用状态保存在应用配置目录，禁用与卸载不得修改 Vault 正文；插件独立存储按插件标识隔离。
 - `PLUGIN-014` 插件命令使用 `plugin:<pluginId>:<commandId>` 命名空间，并复用命令注册表、快捷键与错误提示。
-- `PLUGIN-015` 当前视图插槽为右侧栏；宿主使用结构化节点渲染文本、按钮、输入和排列，禁止向 iframe 注入原始 HTML。
-- `PLUGIN-016` 文档能力只访问调用窗口的当前 Vault；主题无需文档权限，文档写入需要独立的 `documents:write` 权限。
+- `PLUGIN-015` 视图插槽包括右侧栏与同步设置；宿主使用结构化节点渲染文本、按钮、输入和排列，禁止向 iframe 注入原始 HTML。
+- `PLUGIN-016` 普通文档能力只访问调用窗口的当前 Vault；主题无需文档权限，文档写入需要独立的 `documents:write` 权限。
+- `PLUGIN-017` 同步提供者使用 `plugin:<pluginId>:<providerId>` 标识，声明 `sync:manage`、设置视图和 Worker `test`/`sync` 回调。核心按 Vault 配置校验调用范围，提供文档与附件能力，统一处理调度、超时、状态和错误；禁止读取 SQLite、同步凭据或任意文件。
 
 ## MCP
 

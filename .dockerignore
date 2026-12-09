@@ -1,0 +1,12 @@
+.git
+.gitignore
+node_modules
+dist
+.scratch
+.tooling
+.agents
+docs
+mcp
+src-tauri/target
+src-tauri/gen
+**/*.tsbuildinfo

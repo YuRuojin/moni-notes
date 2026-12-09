@@ -49,6 +49,16 @@ pub struct ViewContribution {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SyncProviderContribution {
+    pub id: String,
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+    pub settings_view: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PluginManifest {
     pub api_version: u32,
     pub id: String,
@@ -69,6 +79,8 @@ pub struct PluginManifest {
     pub commands: Vec<CommandContribution>,
     #[serde(default)]
     pub views: Vec<ViewContribution>,
+    #[serde(default)]
+    pub sync_providers: Vec<SyncProviderContribution>,
     #[serde(default)]
     pub events: Vec<String>,
 }
@@ -168,7 +180,7 @@ fn validate_manifest(
     for permission in &manifest.permissions {
         if !matches!(
             permission.as_str(),
-            "documents:read" | "documents:write" | "storage"
+            "documents:read" | "documents:write" | "storage" | "sync:manage"
         ) {
             return Err(invalid(format!("未知插件权限：{permission}")));
         }
@@ -206,6 +218,14 @@ fn validate_manifest(
         "view",
         manifest.views.iter().map(|item| item.id.as_str()).collect(),
     );
+    contribution_ids.insert(
+        "sync provider",
+        manifest
+            .sync_providers
+            .iter()
+            .map(|item| item.id.as_str())
+            .collect(),
+    );
     for (kind, ids) in contribution_ids {
         let mut unique = ids.clone();
         unique.sort_unstable();
@@ -223,18 +243,42 @@ fn validate_manifest(
         }
     }
     for view in &manifest.views {
-        if view.slot != "rightPanel" {
+        if !matches!(view.slot.as_str(), "rightPanel" | "syncSettings") {
             return Err(invalid(format!(
                 "视图 {} 使用了不支持的插槽 {}。",
                 view.id, view.slot
             )));
         }
     }
-    if (!manifest.commands.is_empty() || !manifest.views.is_empty() || !manifest.events.is_empty())
+    for provider in &manifest.sync_providers {
+        if provider.label.trim().is_empty() {
+            return Err(invalid("同步提供者名称不能为空。"));
+        }
+        let settings = manifest
+            .views
+            .iter()
+            .find(|view| view.id == provider.settings_view)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "同步提供者设置视图不存在：{}",
+                    provider.settings_view
+                ))
+            })?;
+        if settings.slot != "syncSettings" {
+            return Err(invalid(format!(
+                "同步提供者设置视图 {} 必须使用 syncSettings 插槽。",
+                settings.id
+            )));
+        }
+    }
+    if (!manifest.commands.is_empty()
+        || !manifest.views.is_empty()
+        || !manifest.events.is_empty()
+        || !manifest.sync_providers.is_empty())
         && manifest.main.is_none()
     {
         return Err(invalid(
-            "包含命令、视图或事件的插件必须声明 Worker 入口 main。",
+            "包含命令、视图、事件或同步提供者的插件必须声明 Worker 入口 main。",
         ));
     }
     if let Some(main) = &manifest.main {
@@ -434,6 +478,42 @@ fn install_files(
         fs::remove_dir_all(backup)?;
     }
     Ok(installed)
+}
+
+pub fn provider(state: &AppState, provider_id: &str) -> CoreResult<InstalledPlugin> {
+    let rest = provider_id
+        .strip_prefix("plugin:")
+        .and_then(|value| value.split_once(':'))
+        .ok_or_else(|| CommandError::new("sync-provider-invalid", "同步提供者标识无效。"))?;
+    let (plugin_id, contribution_id) = rest;
+    let plugin = read_registry(state)?
+        .plugins
+        .into_iter()
+        .find(|plugin| plugin.manifest.id == plugin_id && plugin.enabled)
+        .ok_or_else(|| CommandError::new("sync-provider-disabled", "同步插件尚未安装或启用。"))?;
+    if !plugin
+        .manifest
+        .permissions
+        .iter()
+        .any(|permission| permission == "sync:manage")
+    {
+        return Err(CommandError::new(
+            "sync-provider-permission",
+            "插件没有声明 sync:manage 权限。",
+        ));
+    }
+    if !plugin
+        .manifest
+        .sync_providers
+        .iter()
+        .any(|provider| provider.id == contribution_id)
+    {
+        return Err(CommandError::new(
+            "sync-provider-unknown",
+            "插件没有声明这个同步提供者。",
+        ));
+    }
+    Ok(plugin)
 }
 
 pub fn list(state: &AppState) -> CoreResult<Vec<InstalledPlugin>> {

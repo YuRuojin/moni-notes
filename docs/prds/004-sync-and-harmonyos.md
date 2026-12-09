@@ -1,7 +1,7 @@
 # PRD-004：个人同步、团队私有同步与鸿蒙客户端
 
 Status: accepted
-Updated: 2026-12-09
+Updated: 2026-12-10
 
 ## 同步方案
 
@@ -9,7 +9,7 @@ Updated: 2026-12-09
 
 复用 Yjs 的更新编码与状态向量。外层协议实现认证、权限、持久化确认、幂等、附件、错误报告和协议版本协商。
 
-WebDAV 仅作为独立导入与备份适配器，不承担实时同步和多人合并。
+WebDAV 作为个人 Vault 的文件级周期同步与备份适配器，不承担实时同步和多人合并。WebDAV 使用强 ETag 条件写入、持久化同步基线和冲突副本，排除 `.moninote`，禁止按最后修改时间覆盖双边修改。
 
 ## 使用方式
 
@@ -20,13 +20,15 @@ WebDAV 仅作为独立导入与备份适配器，不承担实时同步和多人�
 - `SYNC-MODE-005` 所有公网连接使用 TLS；局域网连接也必须加密。
 - `SYNC-MODE-006` 用户可以撤销设备，撤销后服务器拒绝该设备的新连接与更新。
 
-服务器交付单个 Rust 可执行程序与 Docker 镜像，使用内嵌 SQLite WAL 和附件目录，并提供备份、恢复和数据迁移命令。
+服务器交付单个 Rust 可执行程序与 Docker 镜像，使用内嵌 SQLite WAL 和附件目录，并提供备份、恢复和数据迁移命令。单服务器 Compose 使用 Caddy 终止 HTTPS/WSS，健康检查与备份恢复操作见[单服务器同步部署](../deployment/sync-server.md)。
+
+同步设置保留在当前 Vault 的“同步”分类，不新增全局“团队”分类。个人服务器面向同一用户的多设备，团队服务器面向多人协作；选择同步方式后只显示对应字段。多用户使用邀请制身份，具体契约见[邀请制单服务器协作](../../.agents/notes/proposed/architecture/2026-12-09-invite-based-team-collaboration.md)。对象存储作为后续个人非实时适配器，见[对象存储同步适配器](../../.agents/notes/proposed/architecture/2026-12-09-object-storage-sync-adapter.md)。
 
 ## 个人与团队同步隔离
 
 每个 Vault 拥有独立 `SyncProfile`，包含 `vaultId`、模式、服务器地址、账号、设备标识、可选 `teamId`、后台同步策略和暂停状态。团队身份持久保存，网络状态、界面切换与暂停状态不得修改 `teamId`。
 
-- `SYNC-ISO-001` 个人 Vault 使用 `localOnly` 或 `personalServer`。
+- `SYNC-ISO-001` 个人 Vault 使用 `localOnly`、`personalServer`、`webDav` 或获得显式授权的插件同步提供者。
 - `SYNC-ISO-002` 团队 Vault 可以使用 `localOnly` 保留本地缓存；启用 `teamServer` 必须填写 `teamId`，阶段二只开放团队创建者在自己的设备之间同步。
 - `SYNC-ISO-003` 每个 Vault 独立维护连接、凭据、发送队列、状态向量、附件队列、冲突和错误。
 - `SYNC-ISO-004` 任意 Vault 的暂停或故障不得阻塞其他 Vault。

@@ -1,8 +1,9 @@
 import { registerPluginCommands, type CommandContext, type CommandDefinition } from '../commands/registry';
-import { failureMessage, onVaultChange, vaultApi } from '../lib/vaultApi';
+import { failureMessage, onPluginSyncRequested, onVaultChange, vaultApi } from '../lib/vaultApi';
 import { showNotice } from '../lib/notify';
 import { registerTheme, unregisterTheme } from '../themes/registry';
 import type { InstalledPlugin, PluginManifest, ViewEvent, ViewNode } from './types';
+import type { PluginSyncRequest, PluginSyncResult, SyncStatus } from '../types';
 
 interface PluginRuntime {
   installed: InstalledPlugin;
@@ -23,10 +24,14 @@ interface WorkerCall {
   params: Record<string, unknown>;
 }
 
+type ProviderOutcome = { status: SyncStatus; message?: string | null; pending?: number; conflicts?: number };
+
 type WorkerMessage =
   | WorkerCall
   | { kind: 'render'; viewId: string; root: ViewNode }
-  | { kind: 'command-result'; commandCallId: number; error: string | null };
+  | { kind: 'command-result'; commandCallId: number; error: string | null }
+  | { kind: 'sync-result'; requestId: string; error: string | null; result: ProviderOutcome | null }
+  | { kind: 'sync-test-result'; testCallId: number; error: string | null; result: unknown };
 
 const runtimes = new Map<string, PluginRuntime>();
 const loaded = new Map<string, InstalledPlugin>();
@@ -36,7 +41,11 @@ const viewListeners = new Map<string, Set<() => void>>();
 const runtimeListeners = new Set<() => void>();
 const errors = new Map<string, string>();
 const pendingCommands = new Map<number, { pluginId: string; resolve: () => void; reject: (error: Error) => void }>();
+const pendingTests = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
+const syncTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+const syncRequests = new Map<string, PluginSyncRequest>();
 let commandCallId = 0;
+let testCallId = 0;
 let activeVaultId: string | null = null;
 let syncPromise: Promise<void> = Promise.resolve();
 let runtimeVersion = 0;
@@ -55,7 +64,7 @@ function notifyViews(key: string) {
   notifyRuntime();
 }
 
-function requirePermission(manifest: PluginManifest, permission: 'documents:read' | 'documents:write' | 'storage') {
+function requirePermission(manifest: PluginManifest, permission: PluginManifest['permissions'][number]) {
   if (!manifest.permissions.includes(permission)) throw new Error(`插件没有声明 ${permission} 权限。`);
 }
 
@@ -68,6 +77,11 @@ function requireCurrentVault(vaultId: unknown) {
 
 function requiredString(value: unknown, label: string) {
   if (typeof value !== 'string' || !value) throw new Error(`${label}必须是非空字符串。`);
+  return value;
+}
+
+function requiredText(value: unknown, label: string) {
+  if (typeof value !== 'string') throw new Error(`${label}必须是字符串。`);
   return value;
 }
 
@@ -126,6 +140,46 @@ async function handleCall(runtime: PluginRuntime, call: WorkerCall) {
         crypto.randomUUID(),
       );
     }
+    case 'sync.vault':
+      requirePermission(manifest, 'sync:manage');
+      return vaultApi.pluginSyncVault(manifest.id, requiredString(params.vaultId, '仓库标识'));
+    case 'sync.readDocument':
+      requirePermission(manifest, 'sync:manage');
+      return vaultApi.pluginSyncDocumentRead(
+        manifest.id,
+        requiredString(params.vaultId, '仓库标识'),
+        requiredString(params.documentId, '文档标识'),
+      );
+    case 'sync.saveDocument':
+      requirePermission(manifest, 'sync:manage');
+      if (typeof params.baseRevision !== 'number') throw new Error('文档更新缺少基础修订号。');
+      return vaultApi.pluginSyncDocumentSave(
+        manifest.id,
+        requiredString(params.vaultId, '仓库标识'),
+        requiredString(params.documentId, '文档标识'),
+        requiredText(params.content, '目标正文'),
+        params.baseRevision,
+        `plugin:${crypto.randomUUID()}`,
+      );
+    case 'sync.readAsset':
+      requirePermission(manifest, 'sync:manage');
+      return vaultApi.pluginSyncAssetRead(
+        manifest.id,
+        requiredString(params.vaultId, '仓库标识'),
+        requiredString(params.assetId, '附件标识'),
+      );
+    case 'sync.importAsset':
+      requirePermission(manifest, 'sync:manage');
+      if (!Array.isArray(params.data) || typeof params.baseTreeRevision !== 'number') throw new Error('附件参数无效。');
+      return vaultApi.pluginSyncAssetImport(
+        manifest.id,
+        requiredString(params.vaultId, '仓库标识'),
+        requiredString(params.noteId, '文档标识'),
+        requiredString(params.originalName, '附件名称'),
+        params.data,
+        params.baseTreeRevision,
+        `plugin:${crypto.randomUUID()}`,
+      );
     case 'storage.get':
       requirePermission(manifest, 'storage');
       return vaultApi.pluginStorageGet(manifest.id, requiredString(params.key, '存储键'));
@@ -164,7 +218,7 @@ const NativeXmlHttpRequest = self.XMLHttpRequest;
 self.XMLHttpRequest = class extends NativeXmlHttpRequest {
   open(method, url, ...args) { assertNetwork(url); return super.open(method, url, ...args); }
 };
-const handlers = { commands: new Map(), views: new Map(), events: new Map() };
+const handlers = { commands: new Map(), views: new Map(), events: new Map(), syncProviders: new Map() };
 let callId = 0;
 const pending = new Map();
 const renderView = async (viewId, context) => {
@@ -199,6 +253,16 @@ self.onmessage = async (event) => {
       const handler = handlers.views.get(message.event.viewId);
       if (handler && handler.event) await handler.event(message.event);
       await renderAll({});
+    } else if (message.kind === 'sync-request') {
+      const provider = handlers.syncProviders.get(message.providerId);
+      if (!provider || typeof provider.sync !== 'function') throw new Error('同步提供者尚未注册 sync。');
+      const result = await provider.sync(message.context);
+      self.postMessage({ kind: 'sync-result', requestId: message.requestId, result: result || null, error: null });
+    } else if (message.kind === 'sync-test') {
+      const provider = handlers.syncProviders.get(message.providerId);
+      if (!provider || typeof provider.test !== 'function') throw new Error('同步提供者尚未注册 test。');
+      const result = await provider.test(message.context);
+      self.postMessage({ kind: 'sync-test-result', testCallId: message.testCallId, result, error: null });
     } else if (message.kind === 'vault-event') {
       const handler = handlers.events.get(message.eventName);
       if (handler) await handler(message.event);
@@ -206,6 +270,10 @@ self.onmessage = async (event) => {
   } catch (error) {
     if (message.kind === 'command') {
       self.postMessage({ kind: 'command-result', commandCallId: message.commandCallId, error: error instanceof Error ? error.message : String(error) });
+    } else if (message.kind === 'sync-request') {
+      self.postMessage({ kind: 'sync-result', requestId: message.requestId, result: null, error: error instanceof Error ? error.message : String(error) });
+    } else if (message.kind === 'sync-test') {
+      self.postMessage({ kind: 'sync-test-result', testCallId: message.testCallId, result: null, error: error instanceof Error ? error.message : String(error) });
     } else {
       self.postMessage({ kind: 'render', viewId: message.viewId || '', root: { type: 'text', text: error instanceof Error ? error.message : String(error), muted: true } });
     }
@@ -221,6 +289,7 @@ self.moni = Object.freeze({
   command(id, handler) { handlers.commands.set(id, handler); },
   view(id, handler) { handlers.views.set(id, handler); },
   on(eventName, handler) { handlers.events.set(eventName, handler); },
+  syncProvider(id, handler) { handlers.syncProviders.set(id, handler); },
 });
 `;
 }
@@ -240,6 +309,26 @@ function requestRender(runtime: PluginRuntime, viewId: string) {
   runtime.worker?.postMessage({ kind: 'render-request', viewId, context: { vaultId: activeVaultId } });
 }
 
+function completeProviderSync(requestId: string, error: string | null, result: ProviderOutcome | null) {
+  const request = syncRequests.get(requestId);
+  if (!request) return;
+  syncRequests.delete(requestId);
+  const timeout = syncTimeouts.get(requestId);
+  if (timeout) clearTimeout(timeout);
+  syncTimeouts.delete(requestId);
+  const pluginId = request.providerId.split(':')[1];
+  if (!pluginId) return;
+  const payload: PluginSyncResult = {
+    requestId,
+    status: error ? 'offlineWaiting' : result?.status ?? 'synced',
+    message: error ?? result?.message ?? null,
+    pending: result?.pending ?? 0,
+    conflicts: result?.conflicts ?? 0,
+  };
+  void vaultApi.pluginSyncComplete(pluginId, request.vaultId, payload)
+    .catch((reason: unknown) => showNotice(`插件同步状态无法保存：${failureMessage(reason)}`, 'error'));
+}
+
 function startWorker(installed: InstalledPlugin, source: string) {
   const preamble = workerPreamble(installed.manifest.networkDomains);
   const blob = new Blob([preamble, '\n', source], { type: 'text/javascript' });
@@ -255,6 +344,19 @@ function startWorker(installed: InstalledPlugin, source: string) {
       if (pending) {
         if (message.error) pending.reject(new Error(message.error));
         else pending.resolve();
+      }
+      return;
+    }
+    if (message.kind === 'sync-result') {
+      completeProviderSync(message.requestId, message.error, message.result);
+      return;
+    }
+    if (message.kind === 'sync-test-result') {
+      const pending = pendingTests.get(message.testCallId);
+      pendingTests.delete(message.testCallId);
+      if (pending) {
+        if (message.error) pending.reject(new Error(message.error));
+        else pending.resolve(message.result);
       }
       return;
     }
@@ -318,6 +420,11 @@ async function start(installed: InstalledPlugin) {
 }
 
 function stop(pluginId: string) {
+  for (const request of syncRequests.values()) {
+    if (request.providerId.startsWith(`plugin:${pluginId}:`)) {
+      completeProviderSync(request.requestId, '同步插件已经停用。', null);
+    }
+  }
   for (const [id, pending] of pendingCommands) {
     if (pending.pluginId === pluginId) {
       pendingCommands.delete(id);
@@ -405,6 +512,54 @@ export const pluginHost = {
       });
     });
   },
+  testSyncProvider(providerId: string, vaultId: string) {
+    const [, pluginId, contributionId] = providerId.split(':');
+    const runtime = runtimes.get(pluginId);
+    if (!runtime?.worker) return Promise.reject(new Error('同步插件当前不可用。'));
+    const id = ++testCallId;
+    return new Promise<unknown>((resolve, reject) => {
+      pendingTests.set(id, { resolve, reject });
+      setTimeout(() => {
+        if (!pendingTests.delete(id)) return;
+        reject(new Error('同步插件连接测试超时。'));
+      }, 15000);
+      runtime.worker?.postMessage({
+        kind: 'sync-test',
+        testCallId: id,
+        providerId: contributionId,
+        context: { vaultId },
+      });
+    });
+  },
+  runSyncProvider(request: PluginSyncRequest) {
+    if (syncRequests.has(request.requestId)) return;
+    const [, pluginId, contributionId] = request.providerId.split(':');
+    syncRequests.set(request.requestId, request);
+    const timeout = setTimeout(() => {
+      completeProviderSync(request.requestId, '同步插件执行超时。', null);
+    }, 60000);
+    syncTimeouts.set(request.requestId, timeout);
+    const runtime = runtimes.get(pluginId);
+    if (!runtime?.worker) {
+      completeProviderSync(request.requestId, '同步插件当前不可用。', null);
+      return;
+    }
+    runtime.worker.postMessage({
+      kind: 'sync-request',
+      requestId: request.requestId,
+      providerId: contributionId,
+      context: { vaultId: request.vaultId },
+    });
+  },
+  listSyncProviders() {
+    const result: { id: string; plugin: InstalledPlugin; provider: PluginManifest['syncProviders'][number] }[] = [];
+    for (const runtime of runtimes.values()) {
+      for (const provider of runtime.installed.manifest.syncProviders) {
+        result.push({ id: `plugin:${runtime.installed.manifest.id}:${provider.id}`, plugin: runtime.installed, provider });
+      }
+    }
+    return result;
+  },
   listViews(slot: string) {
     const result: { plugin: InstalledPlugin; view: PluginManifest['views'][number] }[] = [];
     for (const runtime of runtimes.values()) {
@@ -437,8 +592,8 @@ export const pluginHost = {
   getError(pluginId: string) {
     return errors.get(pluginId) ?? null;
   },
-  installEvents() {
-    return onVaultChange((event) => {
+  async installEvents() {
+    const stopVault = await onVaultChange((event) => {
       for (const runtime of runtimes.values()) {
         if (!runtime.installed.manifest.events.includes('document.changed')) continue;
         if (!runtime.installed.manifest.permissions.includes('documents:read')) continue;
@@ -446,5 +601,12 @@ export const pluginHost = {
         runtime.worker?.postMessage({ kind: 'vault-event', eventName: 'document.changed', event });
       }
     });
+    const stopSync = await onPluginSyncRequested((request) => pluginHost.runSyncProvider(request));
+    const pending = await vaultApi.pluginSyncPending();
+    pending.forEach((request) => pluginHost.runSyncProvider(request));
+    return () => {
+      stopVault();
+      stopSync();
+    };
   },
 };

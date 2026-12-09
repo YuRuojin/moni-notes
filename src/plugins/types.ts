@@ -14,10 +14,17 @@ export interface CommandContribution {
 export interface ViewContribution {
   id: string;
   title: string;
-  slot: 'rightPanel';
+  slot: 'rightPanel' | 'syncSettings';
 }
 
-export type PluginPermission = 'documents:read' | 'documents:write' | 'storage';
+export interface SyncProviderContribution {
+  id: string;
+  label: string;
+  description: string;
+  settingsView: string;
+}
+
+export type PluginPermission = 'documents:read' | 'documents:write' | 'storage' | 'sync:manage';
 export type PluginEventName = 'document.changed' | 'vault.changed';
 
 export interface PluginManifest {
@@ -33,6 +40,7 @@ export interface PluginManifest {
   themes: ThemeContribution[];
   commands: CommandContribution[];
   views: ViewContribution[];
+  syncProviders: SyncProviderContribution[];
   events: PluginEventName[];
 }
 

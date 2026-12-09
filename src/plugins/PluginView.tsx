@@ -50,7 +50,7 @@ export function PluginView({ pluginId, viewId, title }: { pluginId: string; view
   );
 }
 
-export function PluginViews({ slot }: { slot: 'rightPanel' }) {
+export function PluginViews({ slot }: { slot: 'rightPanel' | 'syncSettings' }) {
   const version = useSyncExternalStore(pluginHost.subscribe, pluginHost.getRuntimeVersion);
   const contributions = useMemo(() => pluginHost.listViews(slot), [version, slot]);
   return (

@@ -429,6 +429,79 @@ impl Store {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub struct BackupReport {
+    pub documents: i64,
+    pub changes: i64,
+    pub devices: i64,
+}
+
+fn store_counts(connection: &Connection) -> CoreResult<BackupReport> {
+    Ok(BackupReport {
+        documents: connection.query_row("SELECT count(*) FROM documents", [], |row| row.get(0))?,
+        changes: connection.query_row("SELECT count(*) FROM changes", [], |row| row.get(0))?,
+        devices: connection.query_row("SELECT count(*) FROM devices", [], |row| row.get(0))?,
+    })
+}
+
+pub fn backup(data_dir: &Path, target: &Path) -> CoreResult<BackupReport> {
+    let source_path = data_dir.join("sync.sqlite");
+    let source = Connection::open(&source_path)?;
+    let report = store_counts(&source)?;
+    if target.exists() {
+        return Err(format!("备份目标已经存在：{}", target.display()).into());
+    }
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let quoted = target.to_string_lossy().replace('\'', "''");
+    source.execute(&format!("VACUUM INTO '{quoted}'"), [])?;
+    let copy = Connection::open(target)?;
+    if store_counts(&copy)? != report {
+        return Err("服务器备份后的记录数量校验失败。".into());
+    }
+    Ok(report)
+}
+
+pub fn restore(data_dir: &Path, source: &Path) -> CoreResult<BackupReport> {
+    let expected = store_counts(&Connection::open(source)?)?;
+    let integrity: String =
+        Connection::open(source)?.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    if integrity != "ok" {
+        return Err(format!("服务器备份完整性检查失败：{integrity}").into());
+    }
+    fs::create_dir_all(data_dir)?;
+    let staging = data_dir.join(format!(".restore-{}.sqlite", uuid::Uuid::new_v4()));
+    fs::copy(source, &staging)?;
+    let target = data_dir.join("sync.sqlite");
+    let suffix = chrono::Utc::now().format("%Y%m%d%H%M%S");
+    if target.exists() {
+        let current = Connection::open(&target)?;
+        current.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        drop(current);
+        fs::rename(
+            &target,
+            data_dir.join(format!("sync.before-restore-{suffix}.sqlite")),
+        )?;
+        for extension in ["wal", "shm"] {
+            let transient = data_dir.join(format!("sync.sqlite-{extension}"));
+            if transient.exists() {
+                fs::rename(
+                    &transient,
+                    data_dir.join(format!("sync.before-restore-{suffix}.sqlite-{extension}")),
+                )?;
+            }
+        }
+    }
+    fs::rename(&staging, &target)?;
+    let restored = Connection::open(&target)?;
+    let actual = store_counts(&restored)?;
+    if actual != expected {
+        return Err("服务器恢复后的记录数量与备份不一致。".into());
+    }
+    Ok(actual)
+}
+
 /// 撤销设备。撤销后服务器拒绝该设备的新连接与更新。
 pub fn revoke_device(data_dir: &Path, device_id: &str) -> CoreResult<()> {
     let connection = Connection::open(data_dir.join("sync.sqlite"))
@@ -722,6 +795,64 @@ mod tests {
             )
             .unwrap();
         assert_eq!(content, "修改后");
+        drop(store);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn backup_and_restore_preserve_server_records() {
+        let root = root("backup");
+        let store = Store::open(&root, "pair-code").unwrap();
+        store.authenticate(&hello("vault-a", "device-a")).unwrap();
+        store
+            .push(
+                "vault-a",
+                "device-a",
+                &[SyncOperation::put(
+                    "create",
+                    "vault-a",
+                    DocumentPut {
+                        document_id: "document",
+                        base_revision: 0,
+                        revision: 1,
+                        path: "笔记.md",
+                        content: "正文",
+                        updated_at: "2026-12-09T00:00:00Z",
+                    },
+                )],
+            )
+            .unwrap();
+        drop(store);
+        let snapshot = root.join("backup.sqlite");
+        let report = backup(&root, &snapshot).unwrap();
+        assert_eq!(report.documents, 1);
+
+        let store = Store::open(&root, "pair-code").unwrap();
+        store
+            .push(
+                "vault-a",
+                "device-a",
+                &[SyncOperation::put(
+                    "create-extra",
+                    "vault-a",
+                    DocumentPut {
+                        document_id: "extra",
+                        base_revision: 0,
+                        revision: 1,
+                        path: "新增.md",
+                        content: "备份之后",
+                        updated_at: "2026-12-09T00:00:01Z",
+                    },
+                )],
+            )
+            .unwrap();
+        drop(store);
+        restore(&root, &snapshot).unwrap();
+        let store = Store::open(&root, "pair-code").unwrap();
+        assert_eq!(
+            store_counts(&store.connection.lock().unwrap()).unwrap(),
+            report
+        );
         drop(store);
         fs::remove_dir_all(root).unwrap();
     }

@@ -5,6 +5,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const work = fileURLToPath(new URL('../.scratch/', import.meta.url));
 const pluginPackage = fileURLToPath(new URL('./fixtures/local-counter/', import.meta.url));
+const syncProviderPackage = fileURLToPath(new URL('./fixtures/local-sync-provider/', import.meta.url));
 const mcpServer = fileURLToPath(new URL('../mcp/dist/index.js', import.meta.url));
 const debugPort = process.env.MONI_NOTES_CDP_PORT ?? '9333';
 
@@ -105,16 +106,13 @@ async function setSwitch(cdp, selector, checked) {
 const cdp = await connect();
 await cdp.open();
 await cdp.waitFor("document.querySelector('.launcher-shell') || document.querySelector('.app-shell')", '启动器或仓库工作区');
-const needsVault = await evaluateBool(cdp, "document.querySelector('.launcher-shell')");
-if (needsVault) {
-  const vaultName = `桌面验收-${Date.now()}`;
-  const parent = work;
-  await cdp.evaluate(`(async () => {
-    const { vaultApi } = await import('/src/lib/vaultApi.ts');
-    await vaultApi.createVault(${JSON.stringify(parent)}, ${JSON.stringify(vaultName)}, 'personal', true);
-  })()`);
-  await cdp.evaluate('window.location.reload()');
-}
+const vaultName = `桌面验收-${Date.now()}`;
+const parent = work;
+await cdp.evaluate(`(async () => {
+  const { vaultApi } = await import('/src/lib/vaultApi.ts');
+  await vaultApi.createVault(${JSON.stringify(parent)}, ${JSON.stringify(vaultName)}, 'personal', true);
+})()`);
+await cdp.evaluate('window.location.reload()');
 await cdp.waitFor("document.querySelector('.app-shell')", '仓库工作区');
 await cdp.evaluate(`(() => {
   const input = document.querySelector('#global-note-search');
@@ -163,10 +161,11 @@ await cdp.waitFor("document.querySelector('[role=\"dialog\"]')", '设置弹窗')
 await clickText(cdp, '.settings-nav-item', '插件');
 await cdp.waitFor("document.querySelector('.plugin-card[data-plugin-id=\"local-counter\"]')", '插件管理卡片');
 await cdp.waitFor("document.querySelector('.plugin-card [role=\"switch\"]')", '插件开关');
-await click(cdp, '.plugin-card [role="switch"]');
+const counterSwitch = '.plugin-card[data-plugin-id="local-counter"] [role="switch"]';
+await setSwitch(cdp, counterSwitch, false);
 await cdp.waitFor("!document.querySelector('[data-plugin-view=\"counter\"]')", '禁用后移除插件视图');
 assert.equal(await cdp.evaluate(`(async () => (await import('/src/themes/index.ts')).listThemes().some((theme) => theme.id === 'local-counter:ocean'))()`), false);
-await click(cdp, '.plugin-card [role="switch"]');
+await setSwitch(cdp, counterSwitch, true);
 await cdp.waitFor("document.querySelector('[data-plugin-view=\"counter\"] iframe')", '重新启用插件视图');
 await cdp.evaluate('window.location.reload()');
 await cdp.waitFor("document.querySelector('.app-shell') && document.querySelector('[data-plugin-view=\"counter\"] iframe')", '重启后恢复插件启用状态');
@@ -212,7 +211,8 @@ await cdp.waitFor("document.querySelector('.plugin-card[data-plugin-id=\"local-c
 await clickText(cdp, '.plugin-card button', '卸载');
 await cdp.waitFor("[...document.querySelectorAll('.plugin-card button')].some((button) => button.textContent.includes('确认卸载'))", '卸载确认');
 await clickText(cdp, '.plugin-card button', '确认卸载');
-await cdp.waitFor("!document.querySelector('.plugin-card[data-plugin-id=\"local-counter\"]') && !document.querySelector('[data-plugin-view=\"counter\"]')", '卸载插件并移除运行时');
+await cdp.waitFor("!document.querySelector('.plugin-card[data-plugin-id=\"local-counter\"]')", '卸载插件记录');
+await cdp.waitFor("!document.querySelector('[data-plugin-view=\"counter\"]')", '卸载插件并移除运行时');
 
 const active = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.sessionBoot(null).then((snapshot) => snapshot.active))()`);
 assert.ok(active);
@@ -365,8 +365,33 @@ try {
   await mcpClient.close();
 }
 
+await cdp.evaluate(`(async () => {
+  const { vaultApi } = await import('/src/lib/vaultApi.ts');
+  await vaultApi.pluginImport(${JSON.stringify(syncProviderPackage)});
+})()`);
+await clickText(cdp, '.settings-nav-item', '同步');
+await cdp.waitFor("document.querySelector('[aria-label=\"同步方式\"]')", '当前 Vault 同步设置');
+await click(cdp, '[aria-label="同步方式"]');
+await clickText(cdp, '.animated-select-option', 'WebDAV');
+await cdp.waitFor("document.querySelector('input[placeholder=\"https://notes.example.com/dav/\"]')", 'WebDAV 地址字段');
+assert.equal(await cdp.evaluate("document.body.textContent.includes('设备名称')"), false);
+assert.equal(await cdp.evaluate("document.body.textContent.includes('配对码')"), false);
+await click(cdp, '[aria-label="同步方式"]');
+await clickText(cdp, '.animated-select-option', '本地日志同步');
+await cdp.waitFor("document.querySelector('[data-plugin-view=\"sync-settings\"] iframe')", '同步插件设置视图');
+await clickText(cdp, '.sync-actions button', '保存同步设置');
+await cdp.waitFor(`(await import('/src/lib/vaultApi.ts')).vaultApi.syncProfile(${JSON.stringify(active.vault.id)}).then((view) => view.profile.mode === 'plugin' && view.profile.providerId === 'plugin:local-sync-provider:local-log')`, '保存插件同步配置');
+await clickText(cdp, '.sync-actions button', '测试连接');
+await cdp.waitFor("document.querySelector('.sync-test-result.is-success')?.textContent.includes('插件连接测试通过')", '插件连接测试');
+const providerCount = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.pluginStorageGet('local-sync-provider', ${JSON.stringify(`${active.vault.id}:count`)}))()`);
+await clickText(cdp, '.sync-state-card button', '立即同步');
+await cdp.waitFor(`(await import('/src/lib/vaultApi.ts')).vaultApi.pluginStorageGet('local-sync-provider', ${JSON.stringify(`${active.vault.id}:count`)}).then((value) => Number(value) > Number(${JSON.stringify(providerCount ?? 0)}))`, '插件同步执行与状态回传');
+const providerState = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.syncProfile(${JSON.stringify(active.vault.id)}))()`);
+assert.equal(providerState.state.status, 'synced');
+assert.equal(providerState.state.pending, 0);
+
 assert.deepEqual(cdp.errors, []);
-console.log('真实 Tauri 与 MCP 验收通过：启动器、仓库恢复、编辑保存、搜索、切换器、低负载、本地插件、外部笔记工具、历史来源、插件创作安装、启停、卸载与权限撤销均正常。');
+console.log('真实 Tauri、MCP 与同步插件验收通过：启动器、仓库恢复、编辑保存、搜索、切换器、低负载、本地插件、外部笔记工具、历史来源、插件创作安装、同步设置、Worker 提供者、权限撤销均正常。');
 await cdp.call('Runtime.evaluate', {
   expression: `import('/node_modules/@tauri-apps/api/window.js').then(({ getCurrentWindow }) => getCurrentWindow().destroy())`,
   awaitPromise: false,

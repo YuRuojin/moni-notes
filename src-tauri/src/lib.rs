@@ -11,6 +11,7 @@ mod storage;
 mod sync;
 pub mod sync_server;
 mod vault;
+mod webdav;
 
 use model::*;
 use serde::Serialize;
@@ -831,6 +832,132 @@ fn plugin_storage_set(
 }
 
 #[tauri::command(async)]
+fn plugin_sync_vault(
+    plugin_id: String,
+    vault_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vault, CommandError> {
+    let state = state_arc(&state);
+    sync::authorize_plugin_provider(&state, &vault_id, &plugin_id)?;
+    vault::scan_and_emit(&state, &vault_id, Some("plugin-sync-scan"))
+}
+
+#[tauri::command(async)]
+fn plugin_sync_document_read(
+    plugin_id: String,
+    vault_id: String,
+    document_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<DocumentSnapshot, CommandError> {
+    let state = state_arc(&state);
+    sync::authorize_plugin_provider(&state, &vault_id, &plugin_id)?;
+    vault::read_document(&state, &vault_id, &document_id)
+}
+
+#[tauri::command(async)]
+fn plugin_sync_document_save(
+    plugin_id: String,
+    vault_id: String,
+    document_id: String,
+    content: String,
+    base_revision: i64,
+    operation_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<DocumentSnapshot, CommandError> {
+    let state = state_arc(&state);
+    sync::authorize_plugin_provider(&state, &vault_id, &plugin_id)?;
+    vault::save_document(
+        &state,
+        &vault_id,
+        &document_id,
+        &content,
+        base_revision,
+        &operation_id,
+    )
+}
+
+#[tauri::command(async)]
+fn plugin_sync_asset_read(
+    plugin_id: String,
+    vault_id: String,
+    asset_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<Vec<u8>, CommandError> {
+    let state = state_arc(&state);
+    sync::authorize_plugin_provider(&state, &vault_id, &plugin_id)?;
+    vault::read_asset(&state, &vault_id, &asset_id)
+}
+
+#[tauri::command(async)]
+fn plugin_sync_asset_import(
+    plugin_id: String,
+    request: ImportAssetRequest,
+    state: State<'_, Arc<AppState>>,
+) -> Result<NodeOperationResult, CommandError> {
+    let state = state_arc(&state);
+    sync::authorize_plugin_provider(&state, &request.vault_id, &plugin_id)?;
+    operations::import_asset(
+        &state,
+        &request.vault_id,
+        &request.note_id,
+        &request.original_name,
+        &request.data,
+        request.base_tree_revision,
+        &request.operation_id,
+    )
+}
+
+#[tauri::command(async)]
+fn plugin_sync_complete(
+    plugin_id: String,
+    vault_id: String,
+    result: PluginSyncResult,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), CommandError> {
+    sync::complete_plugin_sync(&state_arc(&state), &vault_id, &plugin_id, result)
+}
+
+#[tauri::command(async)]
+fn sync_test_connection(
+    vault_id: String,
+    mut profile: SyncProfile,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), CommandError> {
+    let state = state_arc(&state);
+    let (current, _) = sync::context_of(&state, &vault_id, false)?;
+    if profile.token.is_empty() {
+        profile.token = current.token;
+    }
+    sync::validate_server_url(&profile)?;
+    if profile.mode != SyncMode::WebDav {
+        return Err(CommandError::new(
+            "sync-test-unsupported",
+            "这个同步方式由对应客户端执行连接测试。",
+        ));
+    }
+    webdav::test(&profile)
+}
+
+#[tauri::command(async)]
+fn plugin_sync_pending(
+    webview: WebviewWindow,
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Vec<PluginSyncRequest> {
+    sync::pending_plugin_sync(&state_arc(&state))
+        .into_iter()
+        .filter(|request| {
+            let mut windows = active_windows(&app, &request.vault_id);
+            if windows.is_empty() {
+                windows = app.webview_windows().into_keys().collect();
+            }
+            windows.sort();
+            windows.first().map(String::as_str) == Some(webview.label())
+        })
+        .collect()
+}
+
+#[tauri::command(async)]
 fn trash_list(
     vault_id: String,
     state: State<'_, Arc<AppState>>,
@@ -879,6 +1006,16 @@ fn install_events(app: &AppHandle, state: &Arc<AppState>) {
         }
         CoreEvent::PluginsChanged => {
             let _ = app.emit("plugins-changed", ());
+        }
+        CoreEvent::PluginSyncRequested(request) => {
+            let mut windows = active_windows(&app, &request.vault_id);
+            if windows.is_empty() {
+                windows = app.webview_windows().into_keys().collect();
+            }
+            windows.sort();
+            if let Some(window) = windows.first() {
+                let _ = app.emit_to(window, "plugin-sync-requested", request);
+            }
         }
         CoreEvent::Presence(presence) => {
             let windows = active_windows(&app, &presence.vault_id);
@@ -1036,6 +1173,14 @@ pub fn run() {
             plugin_read_resource,
             plugin_storage_get,
             plugin_storage_set,
+            plugin_sync_vault,
+            plugin_sync_document_read,
+            plugin_sync_document_save,
+            plugin_sync_asset_read,
+            plugin_sync_asset_import,
+            plugin_sync_complete,
+            sync_test_connection,
+            plugin_sync_pending,
         ])
         .run(tauri::generate_context!())
         .expect("Moni Notes 客户端启动失败");

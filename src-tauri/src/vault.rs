@@ -1572,7 +1572,7 @@ fn scan_vault_unlocked(
             changed_documents: &scanned.changed_documents,
             tree_revision,
             operation_id,
-            network: profile.network_enabled(),
+            network: profile.uses_operation_queue(),
         },
     )?;
     let nodes = build_tree(&scanned.flat)?;
@@ -2735,6 +2735,18 @@ fn materialize_document(
     Ok(document)
 }
 
+pub fn read_asset(state: &AppState, vault_id: &str, asset_id: &str) -> CoreResult<Vec<u8>> {
+    let root = vault_root(state, vault_id)?;
+    let database = connection(&root)?;
+    let node = node_by_id(&database, vault_id, asset_id)?;
+    if node.kind != NodeKind::Asset {
+        return Err("目标不是附件。".into());
+    }
+    let path = path_from_unix(&root, &node.path)?;
+    ensure_within(&root, &path)?;
+    fs::read(&path).map_err(Into::into)
+}
+
 pub fn read_document(
     state: &AppState,
     vault_id: &str,
@@ -2803,6 +2815,8 @@ pub fn document_put_operations(
 pub fn operation_source(operation_id: &str) -> &'static str {
     if operation_id.starts_with("mcp:") {
         "mcp"
+    } else if operation_id.starts_with("plugin:") {
+        "plugin"
     } else {
         "app"
     }
@@ -2866,7 +2880,7 @@ fn commit_document(
         params![document_id, revision, document.content, updated_at, operation_id, operation_source(operation_id)],
     )?;
     write_document_state(&transaction, document_id, &document)?;
-    if profile.network_enabled() {
+    if profile.uses_operation_queue() {
         sync::enqueue_in_transaction(
             &transaction,
             &[SyncOperation::update(
@@ -3086,7 +3100,7 @@ pub fn complete_node_operation(
     };
     let transaction = database.transaction()?;
     save_operation_result(&transaction, &result)?;
-    if profile.network_enabled() {
+    if profile.uses_operation_queue() {
         let mut operations =
             document_put_operations(&root, &transaction, vault_id, put_ids, operation_id)?;
         operations.extend(removes);

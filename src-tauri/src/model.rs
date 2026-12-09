@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 pub const SESSION_VERSION: u32 = 3;
 pub const VAULT_SCHEMA_VERSION: u32 = 4;
 pub const SYNC_PROTOCOL_VERSION: u32 = 2;
-pub const SYNC_PROFILE_VERSION: u32 = 1;
+pub const SYNC_PROFILE_VERSION: u32 = 2;
 
 pub type CoreResult<T> = Result<T, CommandError>;
 
@@ -530,6 +530,8 @@ pub enum SyncMode {
     LocalOnly,
     PersonalServer,
     TeamServer,
+    WebDav,
+    Plugin,
 }
 
 /// `Background`：非活动时由 Rust 调度器执行延迟增量同步；`WhenOpen`：只在仓库活动时同步。
@@ -554,6 +556,10 @@ pub struct SyncProfile {
     pub require_tls: bool,
     pub team_id: String,
     pub token: String,
+    #[serde(default)]
+    pub username: String,
+    #[serde(default)]
+    pub provider_id: String,
     pub policy: SyncPolicy,
     pub paused: bool,
 }
@@ -570,6 +576,8 @@ impl SyncProfile {
             require_tls: true,
             team_id: String::new(),
             token: String::new(),
+            username: String::new(),
+            provider_id: String::new(),
             policy: SyncPolicy::Background,
             paused: false,
         }
@@ -578,6 +586,10 @@ impl SyncProfile {
     /// 服务器同步仓库默认启用后台同步；仅本地的仓库不建立网络任务。
     pub fn network_enabled(&self) -> bool {
         self.mode != SyncMode::LocalOnly
+    }
+
+    pub fn uses_operation_queue(&self) -> bool {
+        matches!(self.mode, SyncMode::PersonalServer | SyncMode::TeamServer)
     }
 }
 
@@ -630,6 +642,24 @@ pub struct PresenceEnvelope {
     pub vault_id: String,
     pub source: String,
     pub update: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSyncRequest {
+    pub request_id: String,
+    pub vault_id: String,
+    pub provider_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSyncResult {
+    pub request_id: String,
+    pub status: SyncStatus,
+    pub message: Option<String>,
+    pub pending: usize,
+    pub conflicts: usize,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

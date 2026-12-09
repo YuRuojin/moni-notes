@@ -22,6 +22,7 @@ pub enum CoreEvent {
     SyncChanged(SyncState),
     Presence(PresenceEvent),
     PluginsChanged,
+    PluginSyncRequested(PluginSyncRequest),
 }
 
 type EventSink = Box<dyn Fn(&CoreEvent) + Send + Sync>;
@@ -59,6 +60,7 @@ pub struct AppState {
     pub presence_tx: tokio::sync::broadcast::Sender<PresenceEnvelope>,
     pub sync_profile_version: AtomicU64,
     pub sync_runtime: Mutex<HashMap<String, sync::Runtime>>,
+    pub plugin_sync_requests: Mutex<HashMap<String, PluginSyncRequest>>,
     /// 进程启动之后是否已经有窗口完成过启动。只有第一个窗口清理上一次运行遗留的窗口归属。
     boot_claimed: AtomicBool,
 }
@@ -181,6 +183,7 @@ impl AppState {
             presence_tx,
             sync_profile_version: AtomicU64::new(0),
             sync_runtime: Mutex::new(HashMap::new()),
+            plugin_sync_requests: Mutex::new(HashMap::new()),
             boot_claimed: AtomicBool::new(false),
         })
     }

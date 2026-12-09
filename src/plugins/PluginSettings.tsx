@@ -13,6 +13,7 @@ const permissionLabels: Record<string, string> = {
   'documents:read': '读取当前仓库文档',
   'documents:write': '修改当前仓库文档',
   storage: '保存插件独立数据',
+  'sync:manage': '同步已配置的仓库',
 };
 
 export function PluginSettings() {
@@ -124,6 +125,7 @@ export function PluginSettings() {
                   {manifest.themes.length ? <span>{manifest.themes.length} 个主题</span> : null}
                   {manifest.commands.length ? <span>{manifest.commands.length} 个命令</span> : null}
                   {manifest.views.length ? <span>{manifest.views.length} 个视图</span> : null}
+                  {manifest.syncProviders.length ? <span>{manifest.syncProviders.length} 种同步方式</span> : null}
                 </div>
                 {runtimeError ? <p className="plugin-runtime-error" role="alert">{runtimeError}</p> : null}
                 {plugin.enabled && manifest.commands.length ? (

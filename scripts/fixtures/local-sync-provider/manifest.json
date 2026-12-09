@@ -1,0 +1,29 @@
+{
+  "apiVersion": 1,
+  "id": "local-sync-provider",
+  "name": "本地日志同步",
+  "version": "1.0.0",
+  "minAppVersion": "0.1.0",
+  "description": "验证同步提供者设置、核心读取和状态回传",
+  "main": "main.js",
+  "permissions": ["sync:manage", "storage"],
+  "networkDomains": [],
+  "themes": [],
+  "commands": [],
+  "views": [
+    {
+      "id": "sync-settings",
+      "title": "本地日志同步",
+      "slot": "syncSettings"
+    }
+  ],
+  "syncProviders": [
+    {
+      "id": "local-log",
+      "label": "本地日志同步",
+      "description": "读取仓库并记录同步次数",
+      "settingsView": "sync-settings"
+    }
+  ],
+  "events": []
+}
