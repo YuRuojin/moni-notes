@@ -3,9 +3,14 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "mcp"
+  ],
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && npm run build:mcp",
+    "build:mcp": "npm run build --workspace @moni-notes/mcp",
+    "test:mcp": "npm run test --workspace @moni-notes/mcp",
     "preview": "vite preview --host 0.0.0.0",
     "tauri": "tauri",
     "dev:desktop": "node scripts/desktop.mjs dev",

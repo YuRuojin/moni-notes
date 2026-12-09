@@ -3,7 +3,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 pub const SESSION_VERSION: u32 = 3;
-pub const VAULT_SCHEMA_VERSION: u32 = 3;
+pub const VAULT_SCHEMA_VERSION: u32 = 4;
 pub const SYNC_PROTOCOL_VERSION: u32 = 2;
 pub const SYNC_PROFILE_VERSION: u32 = 1;
 
@@ -364,6 +364,16 @@ pub struct DocumentSnapshot {
     pub revision: i64,
     pub updated_at: String,
     pub operation_id: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentChange {
+    pub document_id: String,
+    pub revision: i64,
+    pub updated_at: String,
+    pub operation_id: String,
+    pub source: String,
 }
 
 /// 全文搜索的一条结果：笔记节点、所在位置与正文片段。

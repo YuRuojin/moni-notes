@@ -63,6 +63,7 @@ const CREATE_COMMON: &str = "CREATE TABLE IF NOT EXISTS history (
     content TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     operation_id TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'app',
     PRIMARY KEY (document_id, revision),
     UNIQUE (document_id, operation_id)
 );
@@ -316,10 +317,27 @@ fn upgrade_v2(root: &Path, database: &mut Connection) -> CoreResult<()> {
     backup_database(root, database)?;
     let transaction = database.transaction()?;
     transaction.execute_batch(CREATE_COMMON)?;
+    transaction
+        .execute_batch("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'app';")?;
     set_schema_version(&transaction, VAULT_SCHEMA_VERSION)?;
     transaction
         .commit()
         .map_err(|error| format!("无法提交 CRDT 状态表升级事务：{error}"))?;
+    Ok(())
+}
+
+fn upgrade_v3(root: &Path, database: &mut Connection) -> CoreResult<()> {
+    backup_database(root, database)?;
+    let transaction = database.transaction()?;
+    transaction
+        .execute_batch("ALTER TABLE history ADD COLUMN source TEXT NOT NULL DEFAULT 'app';")?;
+    set_schema_version(&transaction, VAULT_SCHEMA_VERSION)?;
+    transaction
+        .commit()
+        .map_err(|error| format!("无法提交文档历史来源升级事务：{error}"))?;
+    if !has_column(database, "history", "source")? {
+        return Err("SQLite 结构升级后缺少 history.source。".into());
+    }
     Ok(())
 }
 
@@ -406,6 +424,7 @@ pub fn connection(root: &Path) -> CoreResult<Connection> {
         match schema_version(&database)? {
             None => upgrade_v1(root, &mut database)?,
             Some(2) => upgrade_v2(root, &mut database)?,
+            Some(3) => upgrade_v3(root, &mut database)?,
             Some(VAULT_SCHEMA_VERSION) => {}
             Some(version) if version > VAULT_SCHEMA_VERSION => check_schema_version(&database)?,
             Some(version) => {
@@ -901,7 +920,7 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
         write_document_state(&transaction, document_id, &document)?;
         transaction
             .execute(
-                "INSERT OR IGNORE INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR IGNORE INTO history (document_id, revision, content, updated_at, operation_id, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     document_id,
                     revision,
@@ -911,7 +930,8 @@ fn persist_scan(database: &mut Connection, commit: ScanCommit<'_>) -> CoreResult
                         format!("{operation_id}:external:{document_id}")
                     } else {
                         format!("{operation_id}:baseline:{document_id}")
-                    }
+                    },
+                    if *external { "external" } else { operation_source(operation_id) }
                 ],
             )
             .map_err(|error| format!("无法保存文档历史：{error}"))?;
@@ -2780,6 +2800,14 @@ pub fn document_put_operations(
     Ok(operations)
 }
 
+pub fn operation_source(operation_id: &str) -> &'static str {
+    if operation_id.starts_with("mcp:") {
+        "mcp"
+    } else {
+        "app"
+    }
+}
+
 fn committed_document(
     database: &Connection,
     document_id: &str,
@@ -2834,8 +2862,8 @@ fn commit_document(
         params![revision, updated_at, hash, metadata.len() as i64, modified_nanos(&metadata), document_id],
     )?;
     transaction.execute(
-        "INSERT INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![document_id, revision, document.content, updated_at, operation_id],
+        "INSERT INTO history (document_id, revision, content, updated_at, operation_id, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![document_id, revision, document.content, updated_at, operation_id, operation_source(operation_id)],
     )?;
     write_document_state(&transaction, document_id, &document)?;
     if profile.network_enabled() {
@@ -2918,6 +2946,12 @@ pub fn save_document(
     let root = vault_root(state, vault_id)?;
     let database = connection(&root)?;
     let note = node_by_id(&database, vault_id, document_id)?;
+    if committed_document(&database, document_id, operation_id)? {
+        drop(database);
+        let mut snapshot = read_document(state, vault_id, document_id)?;
+        snapshot.operation_id = operation_id.into();
+        return Ok(snapshot);
+    }
     if note.revision != base_revision {
         return Err(CommandError::with_details(
             "document-revision",
@@ -2977,6 +3011,45 @@ pub fn apply_document(
         operation_id,
         document,
     )
+}
+
+pub fn list_changes(
+    state: &AppState,
+    vault_id: &str,
+    document_id: Option<&str>,
+    limit: usize,
+) -> CoreResult<Vec<DocumentChange>> {
+    let root = vault_root(state, vault_id)?;
+    let database = connection(&root)?;
+    let limit = limit.clamp(1, 200) as i64;
+    let map = |row: &rusqlite::Row<'_>| {
+        Ok(DocumentChange {
+            document_id: row.get("document_id")?,
+            revision: row.get("revision")?,
+            updated_at: row.get("updated_at")?,
+            operation_id: row.get("operation_id")?,
+            source: row.get("source")?,
+        })
+    };
+    let mut changes = Vec::new();
+    if let Some(document_id) = document_id {
+        let mut statement = database.prepare(
+            "SELECT document_id, revision, updated_at, operation_id, source FROM history WHERE document_id = ?1 ORDER BY revision DESC LIMIT ?2",
+        )?;
+        let rows = statement.query_map(params![document_id, limit], map)?;
+        for row in rows {
+            changes.push(row?);
+        }
+    } else {
+        let mut statement = database.prepare(
+            "SELECT document_id, revision, updated_at, operation_id, source FROM history ORDER BY updated_at DESC, revision DESC LIMIT ?1",
+        )?;
+        let rows = statement.query_map(params![limit], map)?;
+        for row in rows {
+            changes.push(row?);
+        }
+    }
+    Ok(changes)
 }
 
 pub fn trash_entries(state: &AppState, vault_id: &str) -> CoreResult<Vec<TrashEntry>> {

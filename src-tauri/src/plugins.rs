@@ -352,6 +352,27 @@ pub fn import(state: &AppState, source: &Path) -> CoreResult<InstalledPlugin> {
     } else {
         read_zip(source)?
     };
+    install_files(state, files)
+}
+
+pub fn import_text(
+    state: &AppState,
+    input: BTreeMap<String, String>,
+) -> CoreResult<InstalledPlugin> {
+    if input.len() > MAX_FILES {
+        return Err(invalid("插件包文件数量超过限制。"));
+    }
+    let mut files = BTreeMap::new();
+    for (path, content) in input {
+        insert_file(&mut files, path, content.into_bytes())?;
+    }
+    install_files(state, files)
+}
+
+fn install_files(
+    state: &AppState,
+    files: BTreeMap<String, Vec<u8>>,
+) -> CoreResult<InstalledPlugin> {
     let files = normalize_root(files)?;
     let manifest: PluginManifest = serde_json::from_slice(
         files

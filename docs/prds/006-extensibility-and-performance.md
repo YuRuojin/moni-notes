@@ -114,12 +114,24 @@ MCP 使用官方 TypeScript SDK v2，提供 `stdio` 本地连接与 Streamable H
 - `get_revision`。
 - `list_changes`。
 
+插件创作与管理工具包括：
+
+- `get_plugin_manifest_schema` 与 `get_plugin_authoring_guide`。
+- `list_plugins`。
+- `install_plugin`，接受本地目录/ZIP 或完整文本文件映射。
+- `set_plugin_enabled` 与 `remove_plugin`。
+- `list_vaults` 只返回当前连接获得授权的 Vault；`get_vault` 提供创建文档所需的当前目录修订号。
+
 - `MCP-001` 所有文档调用显式携带 `vaultId`。
 - `MCP-002` 修改调用携带预期修订号和幂等标识。
 - `MCP-003` 所有 AI 写入进入历史记录并标识来源。
 - `MCP-004` 删除、公开发布、权限扩大和跨 Vault 移动需要用户确认。
 - `MCP-005` MCP 权限按 Vault 授予，跨 Vault 搜索需要每个目标 Vault 的读取权限。
 - `MCP-006` MCP 不直接读取 SQLite 或绕过文档 API。
+- `MCP-007` 本地 `stdio` 接入使用 `@moni-notes/mcp` 可执行包；它自动读取应用配置目录中的回环地址与随机令牌，不要求在接入命令中暴露令牌。
+- `MCP-008` 外部 Agent 接口具有独立启用开关；Vault 读取、Vault 写入和插件管理分别授权，撤销后的下一次调用立即拒绝。
+- `MCP-009` 插件管理授权允许外部 Agent 直接创作、安装、更新、启停和卸载插件；插件仍遵守 Worker、sandbox iframe、清单权限、网络域名和包校验规则。
+- `MCP-010` 应用不内置模型、Agent 对话循环或模型凭据；外部 Agent 通过公开 MCP 工具驱动笔记和扩展能力。
 
 ## PDF、手写与自定义内容
 

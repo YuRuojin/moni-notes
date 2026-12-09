@@ -132,6 +132,26 @@ export interface NativeInfo {
   version: string;
 }
 
+export interface McpVaultGrant {
+  read: boolean;
+  write: boolean;
+}
+
+export interface McpConfig {
+  version: 1;
+  enabled: boolean;
+  token: string;
+  endpoint: string;
+  vaults: Record<string, McpVaultGrant>;
+  plugins: boolean;
+}
+
+export interface McpConfigInput {
+  enabled: boolean;
+  vaults: Record<string, McpVaultGrant>;
+  plugins: boolean;
+}
+
 export interface ActiveVault {
   vault: Vault;
   ui: VaultUiSession;

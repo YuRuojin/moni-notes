@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const work = fileURLToPath(new URL('../.scratch/', import.meta.url));
 const pluginPackage = fileURLToPath(new URL('./fixtures/local-counter/', import.meta.url));
+const mcpServer = fileURLToPath(new URL('../mcp/dist/index.js', import.meta.url));
 const debugPort = process.env.MONI_NOTES_CDP_PORT ?? '9333';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -90,8 +93,18 @@ async function clickText(cdp, selector, text) {
   })()`);
 }
 
+async function setSwitch(cdp, selector, checked) {
+  await cdp.evaluate(`(() => {
+    const element = document.querySelector(${JSON.stringify(selector)});
+    if (!element) throw new Error('找不到开关 ${selector}');
+    if ((element.getAttribute('aria-checked') === 'true') !== ${checked}) element.click();
+  })()`);
+  await cdp.waitFor(`(() => { const element = document.querySelector(${JSON.stringify(selector)}); return element?.getAttribute('aria-checked') === '${checked}' && !element?.disabled; })()`, `开关 ${selector}`);
+}
+
 const cdp = await connect();
 await cdp.open();
+await cdp.waitFor("document.querySelector('.launcher-shell') || document.querySelector('.app-shell')", '启动器或仓库工作区');
 const needsVault = await evaluateBool(cdp, "document.querySelector('.launcher-shell')");
 if (needsVault) {
   const vaultName = `桌面验收-${Date.now()}`;
@@ -201,8 +214,159 @@ await cdp.waitFor("[...document.querySelectorAll('.plugin-card button')].some((b
 await clickText(cdp, '.plugin-card button', '确认卸载');
 await cdp.waitFor("!document.querySelector('.plugin-card[data-plugin-id=\"local-counter\"]') && !document.querySelector('[data-plugin-view=\"counter\"]')", '卸载插件并移除运行时');
 
+const active = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.sessionBoot(null).then((snapshot) => snapshot.active))()`);
+assert.ok(active);
+await clickText(cdp, '.settings-nav-item', '外部 Agent');
+await cdp.waitFor("document.querySelector('.mcp-settings')", '外部 Agent 设置');
+await setSwitch(cdp, '[aria-labelledby="mcp-enabled-label"]', true);
+await setSwitch(cdp, '[aria-labelledby="mcp-plugins-label"]', true);
+await setSwitch(cdp, `[aria-label="读取 ${active.vault.name}"]`, true);
+await setSwitch(cdp, `[aria-label="写入 ${active.vault.name}"]`, true);
+const mcpUi = await cdp.evaluate(`(async () => (await import('/src/lib/vaultApi.ts')).vaultApi.mcpConfig())()`);
+assert.equal(mcpUi.enabled, true);
+assert.equal(mcpUi.plugins, true);
+assert.equal(mcpUi.vaults[active.vault.id].read, true);
+assert.equal(mcpUi.vaults[active.vault.id].write, true);
+assert.match(await cdp.evaluate("document.querySelector('.mcp-connection').textContent"), /npx -y @moni-notes\/mcp/);
+
+const mcpClient = new Client({ name: 'moni-notes-desktop-e2e', version: '1.0.0' });
+const mcpTransport = new StdioClientTransport({
+  command: process.execPath,
+  args: [mcpServer],
+  env: { ...process.env },
+  stderr: 'pipe',
+  maxBufferSize: 24 * 1024 * 1024,
+});
+const mcpRaw = (name, args = {}) => mcpClient.callTool({ name, arguments: args });
+async function mcpCall(name, args = {}) {
+  const result = await mcpRaw(name, args);
+  assert.equal(result.isError, undefined, `${name}: ${result.content[0]?.text}`);
+  return JSON.parse(result.content[0].text);
+}
+
+try {
+  await mcpClient.connect(mcpTransport);
+  const { tools } = await mcpClient.listTools();
+  assert.ok(tools.some((tool) => tool.name === 'install_plugin'));
+  const vaults = await mcpCall('list_vaults');
+  assert.ok(vaults.some((vault) => vault.id === active.vault.id));
+  const schema = await mcpCall('get_plugin_manifest_schema');
+  assert.equal(schema.type, 'object');
+  const guide = await mcpCall('get_plugin_authoring_guide');
+  assert.equal(guide.manifest.apiVersion, 1);
+
+  const suffix = Date.now().toString();
+  const targetName = `MCP目标-${suffix}`;
+  const vaultState = await mcpCall('get_vault', { vaultId: active.vault.id });
+  assert.equal(typeof vaultState.treeRevision, 'number');
+  const target = await mcpCall('create_document', {
+    vaultId: active.vault.id,
+    parentId: null,
+    name: targetName,
+    initialContent: '# MCP 目标',
+    baseTreeRevision: vaultState.treeRevision,
+    operationId: `mcp:create-target-${suffix}`,
+  });
+  const targetId = target.selectedId;
+  const targetRead = await mcpCall('read_document', { vaultId: active.vault.id, documentId: targetId });
+  assert.equal(targetRead.content, '# MCP 目标');
+  assert.equal(targetRead.revision, 0);
+  assert.equal((await mcpCall('get_revision', { vaultId: active.vault.id, documentId: targetId })).revision, 0);
+  assert.ok((await mcpCall('search_documents', { vaultId: active.vault.id, query: targetName })).hits.some((hit) => hit.note.id === targetId));
+
+  const source = await mcpCall('create_document', {
+    vaultId: active.vault.id,
+    parentId: null,
+    name: `MCP来源-${suffix}`,
+    initialContent: `[[${targetName}]]`,
+    baseTreeRevision: target.treeRevision,
+    operationId: `mcp:create-source-${suffix}`,
+  });
+  assert.ok((await mcpCall('list_backlinks', { vaultId: active.vault.id, documentId: targetId })).some((link) => link.note.id === source.selectedId));
+
+  const saved = await mcpCall('apply_document_patch', {
+    vaultId: active.vault.id,
+    documentId: targetId,
+    content: '# MCP 已修改\n\n由外部 Agent 写入。',
+    baseRevision: 0,
+    operationId: `mcp:save-target-${suffix}`,
+  });
+  assert.equal(saved.revision, 1);
+  const repeated = await mcpCall('apply_document_patch', {
+    vaultId: active.vault.id,
+    documentId: targetId,
+    content: '# MCP 已修改\n\n由外部 Agent 写入。',
+    baseRevision: 0,
+    operationId: `mcp:save-target-${suffix}`,
+  });
+  assert.equal(repeated.revision, 1);
+  const stale = await mcpRaw('apply_document_patch', {
+    vaultId: active.vault.id,
+    documentId: targetId,
+    content: '过期内容',
+    baseRevision: 0,
+    operationId: `mcp:stale-target-${suffix}`,
+  });
+  assert.equal(stale.isError, true);
+  assert.match(stale.content[0].text, /document-revision/);
+  const changes = await mcpCall('list_changes', { vaultId: active.vault.id, documentId: targetId });
+  assert.equal(changes[0].source, 'mcp');
+  assert.equal(changes.filter((change) => change.operationId === `mcp:save-target-${suffix}`).length, 1);
+
+  const pluginId = `agent-mcp-${suffix}`;
+  const installed = await mcpCall('install_plugin', {
+    enabled: true,
+    files: {
+      'manifest.json': JSON.stringify({
+        apiVersion: 1,
+        id: pluginId,
+        name: 'MCP 创作插件',
+        version: '1.0.0',
+        minAppVersion: '0.1.0',
+        description: '由真实 MCP Client 提交',
+        main: 'main.js',
+        permissions: [],
+        networkDomains: [],
+        themes: [],
+        commands: [],
+        views: [{ id: 'agent-view', title: 'Agent 视图', slot: 'rightPanel' }],
+        events: [],
+      }),
+      'main.js': "moni.view('agent-view', { render: async () => ({ type: 'text', text: 'MCP 插件已运行' }) });\n",
+    },
+  });
+  assert.equal(installed.manifest.id, pluginId);
+  assert.equal(installed.enabled, true);
+  await cdp.waitFor(`document.querySelector('[data-plugin-view="agent-view"] iframe')`, 'MCP 插件视图进入运行界面');
+  await cdp.waitFor(`(await import('/src/plugins/host.ts')).pluginHost.getView(${JSON.stringify(pluginId)}, 'agent-view')?.root?.text === 'MCP 插件已运行'`, 'MCP 插件 Worker 运行');
+  assert.ok((await mcpCall('list_plugins')).some((plugin) => plugin.manifest.id === pluginId));
+  assert.equal((await mcpCall('set_plugin_enabled', { pluginId, enabled: false })).enabled, false);
+  await cdp.waitFor(`!document.querySelector('[data-plugin-view="agent-view"]')`, 'MCP 禁用后移除视图');
+  await mcpCall('remove_plugin', { pluginId });
+  assert.ok(!(await mcpCall('list_plugins')).some((plugin) => plugin.manifest.id === pluginId));
+
+  mcpUi.plugins = false;
+  mcpUi.vaults[active.vault.id].write = false;
+  await cdp.evaluate(`(async () => {
+    const { vaultApi } = await import('/src/lib/vaultApi.ts');
+    await vaultApi.saveMcpConfig({ enabled: true, plugins: false, vaults: ${JSON.stringify(mcpUi.vaults)} });
+  })()`);
+  assert.match((await mcpRaw('list_plugins')).content[0].text, /mcp-plugins-denied/);
+  const denied = await mcpRaw('apply_document_patch', {
+    vaultId: active.vault.id,
+    documentId: targetId,
+    content: '越权内容',
+    baseRevision: 1,
+    operationId: `mcp:denied-target-${suffix}`,
+  });
+  assert.equal(denied.isError, true);
+  assert.match(denied.content[0].text, /mcp-vault-write-denied/);
+} finally {
+  await mcpClient.close();
+}
+
 assert.deepEqual(cdp.errors, []);
-console.log('真实 Tauri 验收通过：启动器、仓库恢复、编辑保存、搜索、切换器、低负载、本地插件导入、Worker 命令、权限拒绝、sandbox 视图、主题、启停均正常。');
+console.log('真实 Tauri 与 MCP 验收通过：启动器、仓库恢复、编辑保存、搜索、切换器、低负载、本地插件、外部笔记工具、历史来源、插件创作安装、启停、卸载与权限撤销均正常。');
 await cdp.call('Runtime.evaluate', {
   expression: `import('/node_modules/@tauri-apps/api/window.js').then(({ getCurrentWindow }) => getCurrentWindow().destroy())`,
   awaitPromise: false,

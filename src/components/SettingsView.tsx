@@ -10,6 +10,7 @@ import { useApp } from '../app/AppContext';
 import { motionInitial, motionTransition } from '../app/motion';
 import { syncBadge } from '../app/SyncBadge';
 import { PluginSettings } from '../plugins/PluginSettings';
+import { McpSettings } from './McpSettings';
 import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
 import { showNotice } from '../lib/notify';
 import { failureMessage, onSyncChanged, vaultApi } from '../lib/vaultApi';
@@ -25,6 +26,7 @@ const sections = [
   { key: 'appearance' as const, label: '外观', icon: <Palette size={18} /> },
   { key: 'shortcuts' as const, label: '快捷键', icon: <Keyboard size={18} /> },
   { key: 'plugins' as const, label: '插件', icon: <Puzzle size={18} /> },
+  { key: 'agent' as const, label: '外部 Agent', icon: <Puzzle size={18} /> },
   { key: 'data' as const, label: '数据', icon: <Database size={18} /> },
   { key: 'sync' as const, label: '同步', icon: <Cloud size={18} /> },
 ];
@@ -440,6 +442,12 @@ export function SettingsView({ vault }: SettingsViewProps) {
             <>
               <SectionHeading title="本地插件" description="导入目录或 ZIP 插件，管理启用状态与卸载。插件权限和扩展内容以清单为准。" />
               <PluginSettings />
+            </>
+          ) : null}
+          {section === 'agent' ? (
+            <>
+              <SectionHeading title="外部 Agent 与 MCP" description="让外部 Agent 操作获得授权的笔记，并创作、安装和管理个性化插件。" />
+              <McpSettings />
             </>
           ) : null}
           {section === 'data' ? <DataSection /> : null}

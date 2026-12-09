@@ -1,3 +1,4 @@
+mod agent;
 mod cli;
 mod documents;
 mod markdown;
@@ -746,6 +747,19 @@ fn document_save(
 }
 
 #[tauri::command(async)]
+fn mcp_config_get(state: State<'_, Arc<AppState>>) -> Result<agent::McpConfig, CommandError> {
+    agent::get_config(&state_arc(&state))
+}
+
+#[tauri::command(async)]
+fn mcp_config_save(
+    request: agent::McpConfigInput,
+    state: State<'_, Arc<AppState>>,
+) -> Result<agent::McpConfig, CommandError> {
+    agent::save_config(&state_arc(&state), request)
+}
+
+#[tauri::command(async)]
 fn plugin_manifest_schema() -> Value {
     plugins::manifest_schema()
 }
@@ -946,6 +960,9 @@ pub fn run() {
                 .enable_all()
                 .build()
                 .map_err(|error| format!("无法创建同步运行时：{error}"))?;
+            runtime
+                .block_on(agent::start(state.clone()))
+                .map_err(|error| error.message)?;
             app.manage(SyncRuntime(runtime.handle().clone()));
             app.manage(state.clone());
             let scheduler = sync::Scheduler::new(state.clone(), sync::BACKGROUND_INTERVAL);
@@ -1009,6 +1026,8 @@ pub fn run() {
             document_read,
             document_apply,
             document_save,
+            mcp_config_get,
+            mcp_config_save,
             plugin_manifest_schema,
             plugin_import,
             plugin_list,

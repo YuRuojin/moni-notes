@@ -800,8 +800,8 @@ fn apply_put(
     write_node_row(&transaction, &node, &hash, root)?;
     vault::write_document_state(&transaction, &operation.document_id, &document)?;
     transaction.execute(
-        "INSERT INTO history (document_id, revision, content, updated_at, operation_id) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![operation.document_id, revision, document.content, operation.updated_at, operation.operation_id],
+        "INSERT INTO history (document_id, revision, content, updated_at, operation_id, source) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![operation.document_id, revision, document.content, operation.updated_at, operation.operation_id, vault::operation_source(&operation.operation_id)],
     )?;
     record_operation(&transaction, &operation.operation_id)?;
     transaction

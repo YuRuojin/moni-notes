@@ -6,7 +6,7 @@ Status: implemented
 
 正文、仓库身份、文件事务、同步与界面编排需要在后续扩展中保持稳定。旧主题注册入口运行在主页面，命令与界面使用静态清单，本地插件缺少持久化、权限和生命周期契约。直接让 Agent 或插件修改宿主代码会把数据一致性与界面安全扩散到每次扩展。
 
-用户选择通过设置导入本地插件并管理启停，Agent 与 MCP 后续复用插件和文档能力。相关产品边界见[扩展能力、主题与性能](../../../../docs/prds/006-extensibility-and-performance.md)，仓库授权边界见[仓库、设备会话与访问控制](../../../../docs/prds/002-workspace-vault-and-access.md)。窗口继续遵守[单仓库窗口与启动器](2026-12-05-single-vault-launcher-and-startup.md)。
+用户选择通过设置导入本地插件并管理启停，外部 Agent 通过 MCP 复用插件和文档能力，具体接入与创作契约见[外部 Agent MCP 与插件创作接口](2026-12-09-external-agent-mcp-and-plugin-authoring.md)。相关产品边界见[扩展能力、主题与性能](../../../../docs/prds/006-extensibility-and-performance.md)，仓库授权边界见[仓库、设备会话与访问控制](../../../../docs/prds/002-workspace-vault-and-access.md)。窗口继续遵守[单仓库窗口与启动器](2026-12-05-single-vault-launcher-and-startup.md)。
 
 ## Decision
 
@@ -50,7 +50,7 @@ Status: implemented
 
 ## Consequences
 
-核心数据与权限规则集中在宿主，插件可以扩展主题、命令和视图，不需要修改宿主源码。用户可以直接禁用或卸载本地插件，正文与仓库配置保持独立。Agent 后续可以通过 JSON Schema 和受控能力生成插件包。
+核心数据与权限规则集中在宿主，插件可以扩展主题、命令和视图，不需要修改宿主源码。用户可以直接禁用或卸载本地插件，正文与仓库配置保持独立。外部 Agent 可以通过 JSON Schema、插件创作指南和 MCP 插件管理工具生成并安装插件包。
 
 Worker、iframe 和权限代理增加了消息协议与诊断成本。当前视图插槽只开放右侧栏，新增布局区域需要宿主显式提供插槽。同步适配器、公开发布和权限扩大仍需要各自独立的权限契约，不能通过现有文档权限推断。
 
