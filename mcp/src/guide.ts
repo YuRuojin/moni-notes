@@ -74,7 +74,7 @@ export const pluginAuthoringGuide = {
     slots: 'slots 的键是 部件、部件:变体、部件:状态 或 部件:变体:状态，值是属性到取值的映射。部件与属性清单来自 get_theme_schema；取值里可以引用令牌，引用在浅色与深色下各自解析。',
     boxSize: '高度、内边距、边框宽度（含 --moni-panel-border-width）、字号、字体等会改变盒尺寸的属性与令牌，只有声明 allowBoxSize: true 之后才能使用；不声明时主题只改造型，内容排列与其它主题一致。',
     effects: 'effects 只接受布尔开关 pointerLight。为真时应用把指针位置写进玻璃表面，样式表用 --moni-light-color 与 --moni-light-radius 在表面的磨砂层或填充层之上绘制跟随指针的高光；核心默认值是透明与零半径，其它主题不付出任何代价，系统或应用设置要求减少动效时光效关闭，低负载模式下同样关闭。',
-    glassLayers: '面板与浮层分成磨砂层与边缘折射带两层，令牌是 --moni-glass-rim-width、--moni-glass-rim-backdrop、--moni-glass-rim-edge 与 --moni-glass-core-edge；核心默认值下两层都不产生像素，覆盖之后边缘比中心清晰，磨砂层在表面出现时从零半径长到主题取值。',
+    glassLayers: '面板与浮层分成磨砂层与边缘折射带两层，令牌是 --moni-glass-rim-width、--moni-glass-rim-backdrop、--moni-glass-rim-edge 与 --moni-glass-core-edge；核心默认值下两层都不产生像素，覆盖之后边缘比中心清晰，磨砂层从表面出现的第一帧起生效。',
     ink: '正文里的链接、标签、行内代码、任务框、列表标记与提示块取 --moni-ink-accent、--moni-ink-accent-line、--moni-ink-accent-soft、--moni-ink-mark、--moni-ink-success、--moni-ink-warning、--moni-ink-danger 及各自的 -soft 令牌；核心默认跟随主题的主色与语义色，覆盖它们可以把界面的颜色与正文分开。开关打开时的轨道取 --moni-switch-on-bg 与 --moni-switch-on-bg-hover，核心默认跟随主按钮填充。',
     isolation: '部件声明编译成限定在主题标识之下的样式表，不会影响其它主题；主题不接触选择器，也不接触界面结构。',
   },

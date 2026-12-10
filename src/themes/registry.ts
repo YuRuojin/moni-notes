@@ -52,7 +52,6 @@ export function unregisterTheme(themeId: string) {
     appliedStyle = null;
     appliedThemeId = null;
     delete document.documentElement.dataset.light;
-    delete document.documentElement.dataset.glass;
   }
   registryVersion += 1;
   listeners.forEach((listener) => listener());
@@ -88,10 +87,6 @@ export function applyTheme(themeId: string, mode: ThemeMode) {
   // 光效图层只对声明它的主题生效：样式表与指针跟踪都读这个标记
   if (theme.effects.pointerLight) root.dataset.light = 'on';
   else delete root.dataset.light;
-  // 玻璃层入场只对带背景滤镜的主题生效：样式表据此让磨砂层从零半径长到主题取值
-  const frosted = tokens['--moni-panel-backdrop'] !== 'none' || tokens['--moni-glass-backdrop'] !== 'none';
-  if (frosted) root.dataset.glass = 'on';
-  else delete root.dataset.glass;
   root.style.colorScheme = mode;
 }
 

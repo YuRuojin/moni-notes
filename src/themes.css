@@ -374,23 +374,3 @@
     transparent var(--moni-light-radius)
   );
 }
-
-/* 玻璃层入场：磨砂从零半径长到主题取值，面板与浮层出现时模糊是逐渐加深的。
-   只有带背景滤镜的主题才播放；关键帧只写起点，终点取元素自己的取值，不同表面共用一条关键帧。 */
-:root[data-glass='on'] .workspace-sidebar::before,
-:root[data-glass='on'] .quick-rail::before,
-:root[data-glass='on'] .right-panel::before,
-:root[data-glass='on'] .tree-sort-menu::before,
-:root[data-glass='on'] .animated-select-content::before,
-:root[data-glass='on'] .application-context-menu::before,
-:root[data-glass='on'] .vault-switcher-panel::before,
-:root[data-glass='on'] .launcher-card::before,
-:root[data-glass='on'] .app-dialog-bubble {
-  animation: moni-glass-frost-in var(--moni-duration-slow) var(--moni-ease-out);
-}
-
-@keyframes moni-glass-frost-in {
-  from {
-    backdrop-filter: blur(0px) saturate(100%) brightness(1);
-  }
-}
