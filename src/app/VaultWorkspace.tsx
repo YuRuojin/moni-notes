@@ -876,8 +876,8 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
             {settings.appearance.showQuickRail ? <QuickRail onFiles={() => setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }))} onSearch={focusSearch} onTrash={openTrash} onSettings={() => openSettings()} /> : null}
             <AnimatePresence initial={false}>
               {ui.sidebarVisible ? (
-                <motion.div key="file-panel" className="left-sidebar-frame" initial={motionInitial(motionDisabled, { width: 0, marginRight: 0, opacity: 0 })} animate={{ width: 280, marginRight: 14, opacity: 1 }} exit={{ width: 0, marginRight: 0, opacity: 0 }} transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}>
-                  <motion.aside className="workspace-sidebar" initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }}>
+                <motion.div key="file-panel" className="left-sidebar-frame" initial={motionInitial(motionDisabled, { width: 0, marginRight: 0 })} animate={{ width: 280, marginRight: 14 }} exit={{ width: 0, marginRight: 0, opacity: 0 }} transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}>
+                  <motion.aside className="workspace-sidebar" data-slot="panel" data-panel="sidebar" initial={{ x: -18 }} animate={{ x: 0 }} exit={{ opacity: 0, x: -12 }}>
                     {searchingView ? (
                       <SearchResults vaultId={vaultId} query={query.trim()} results={searchResults} total={searchTotal} searching={searching} onSelect={selectNode} />
                     ) : (

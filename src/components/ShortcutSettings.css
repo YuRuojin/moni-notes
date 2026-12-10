@@ -99,28 +99,32 @@
   padding: 5px 9px;
   border: 1px solid var(--animal-border-color-light);
   border-radius: var(--moni-radius-sm);
-  background: var(--animal-bg-color);
+  background-color: var(--moni-glass-fill);
+  box-shadow: var(--moni-glass-layers);
   color: var(--animal-text-color);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), border-color var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), border-color var(--moni-duration-fast) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
 }
 
 .shortcut-binding:hover,
 .shortcut-binding:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 1px;
+  box-shadow: var(--moni-glass-layers-hover);
 }
 
 .shortcut-binding:active {
+  box-shadow: var(--moni-glass-layers-active);
   transform: scale(0.96);
 }
 
 .shortcut-binding.is-recording {
-  border-color: var(--animal-primary-color-active);
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  border-color: var(--moni-active-border);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
 }
 
 .shortcut-error,

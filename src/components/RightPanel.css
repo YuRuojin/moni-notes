@@ -4,15 +4,17 @@
 }
 
 .right-panel {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: 0 0 292px;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-lg);
-  background: var(--animal-bg-color);
+  box-shadow: var(--moni-panel-edge);
 }
 
 .right-panel-header {
@@ -68,23 +70,25 @@
   color: var(--animal-text-color-secondary);
   font-size: 12px;
   cursor: pointer;
-  transition: background-color var(--moni-duration-base) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out);
 }
 
 .right-panel-tab:hover {
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
   color: var(--animal-text-color);
 }
 
 .right-panel-tab:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 1px;
 }
 
 .right-panel-tab.is-active {
   border-color: var(--moni-panel-border);
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
   font-weight: 800;
   animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }

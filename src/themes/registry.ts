@@ -1,79 +1,59 @@
+import { compileSlotStylesheet, validateThemeManifest, type ThemeMode, type ThemeTokens, type ValidatedTheme } from '@moni-notes/theme-sdk';
+import { slotSelectors } from './adapter';
 import { coreThemeTokens } from './builtins';
-import type { ThemeMode, ThemePlugin, ThemeTokenName, ThemeTokens } from './types';
+import type { ThemePlugin } from './types';
 
-const plugins = new Map<string, ThemePlugin>();
+const plugins = new Map<string, ValidatedTheme>();
 const listeners = new Set<() => void>();
 const appliedTokens = new Set<string>();
 let registryVersion = 0;
+let appliedThemeId: string | null = null;
+let appliedStyle: HTMLStyleElement | null = null;
 
-function parseHexColor(value: string) {
-  const short = /^#([0-9a-f]{3})$/i.exec(value);
-  const full = /^#([0-9a-f]{6})$/i.exec(value);
-  if (short) return [...short[1]].map((channel) => Number.parseInt(`${channel}${channel}`, 16) / 255);
-  if (full) return [0, 2, 4].map((offset) => Number.parseInt(full[1].slice(offset, offset + 2), 16) / 255);
-  throw new Error(`提示气泡颜色必须使用十六进制格式，收到：${value}`);
+function resolveTokens(theme: ValidatedTheme, mode: ThemeMode): ThemeTokens {
+  return { ...coreThemeTokens[mode], ...theme.tokens[mode] };
 }
 
-function relativeLuminance(value: string) {
-  const channels = parseHexColor(value).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-}
-
-function contrastRatio(foreground: string, background: string) {
-  const foregroundLuminance = relativeLuminance(foreground);
-  const backgroundLuminance = relativeLuminance(background);
-  return (Math.max(foregroundLuminance, backgroundLuminance) + 0.05) / (Math.min(foregroundLuminance, backgroundLuminance) + 0.05);
-}
-
-function resolveTokens(plugin: ThemePlugin, mode: ThemeMode): ThemeTokens {
-  return { ...coreThemeTokens[mode], ...plugin.tokens[mode] };
-}
-
-function tooltipContrast(tokens: ThemeTokens) {
-  const foreground = tokens['--moni-tooltip-text'];
-  const background = tokens['--moni-tooltip-bg'];
-  if (!foreground || !background) throw new Error('主题必须提供提示气泡的前景色与背景色。');
-  return contrastRatio(foreground, background);
-}
-
-function assertReadableTooltip(plugin: ThemePlugin) {
-  for (const mode of ['light', 'dark'] as const) {
-    const ratio = tooltipContrast(resolveTokens(plugin, mode));
-    if (ratio < 4.5) throw new Error(`主题「${plugin.label}」的${mode === 'light' ? '浅色' : '深色'}提示气泡对比度为 ${ratio.toFixed(2)}，必须达到 4.5。`);
+/**
+ * 部件声明编译成限定在主题标识之下的样式表，追加在文档末尾，主题之间互不影响。
+ * 切换主题时移除上一张样式表；主题没有部件声明时不留下样式表。
+ */
+function applyStylesheet(theme: ValidatedTheme) {
+  const css = compileSlotStylesheet(theme, slotSelectors);
+  if (appliedStyle && appliedStyle.dataset.themeId !== theme.id) {
+    appliedStyle.remove();
+    appliedStyle = null;
   }
-}
-
-function validateTokens(tokens: ThemeTokens) {
-  for (const [name, value] of Object.entries(tokens)) {
-    if (!/^--(?:animal|moni)-[a-z0-9-]+$/.test(name)) throw new Error(`不支持的主题令牌：${name}`);
-    if (typeof value !== 'string' || !value.trim()) throw new Error(`主题令牌 ${name} 必须包含非空字符串。`);
+  if (!css) {
+    appliedStyle?.remove();
+    appliedStyle = null;
+    return;
   }
+  if (!appliedStyle) {
+    appliedStyle = document.createElement('style');
+    appliedStyle.dataset.themeId = theme.id;
+    document.head.append(appliedStyle);
+  }
+  appliedStyle.textContent = css;
 }
 
 export function registerTheme(plugin: ThemePlugin) {
-  if (plugin.apiVersion !== 1) throw new Error(`主题「${plugin.id}」使用的 API 版本不受支持。`);
-  if (!/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)?$/.test(plugin.id)) throw new Error(`主题标识无效：${plugin.id}`);
-  if (plugins.has(plugin.id)) throw new Error(`主题标识已注册：${plugin.id}`);
-  if (!plugin.label.trim()) throw new Error(`主题「${plugin.id}」必须提供显示名称。`);
-  if (!plugin.tokens?.light || !plugin.tokens.dark) throw new Error(`主题「${plugin.id}」必须同时提供浅色和深色令牌。`);
-  validateTokens(plugin.tokens.light);
-  validateTokens(plugin.tokens.dark);
-  assertReadableTooltip(plugin);
-  plugins.set(plugin.id, {
-    apiVersion: 1,
-    id: plugin.id,
-    label: plugin.label,
-    tokens: {
-      light: Object.freeze({ ...plugin.tokens.light }),
-      dark: Object.freeze({ ...plugin.tokens.dark }),
-    },
-  });
+  const theme = validateThemeManifest(plugin, { base: coreThemeTokens });
+  if (plugins.has(theme.id)) throw new Error(`主题标识已注册：${theme.id}`);
+  plugins.set(theme.id, theme);
   registryVersion += 1;
   listeners.forEach((listener) => listener());
 }
 
 export function unregisterTheme(themeId: string) {
   if (!plugins.delete(themeId)) return;
+  if (appliedThemeId === themeId) {
+    appliedStyle?.remove();
+    appliedStyle = null;
+    appliedThemeId = null;
+    delete document.documentElement.dataset.light;
+    delete document.documentElement.dataset.glass;
+  }
   registryVersion += 1;
   listeners.forEach((listener) => listener());
 }
@@ -83,35 +63,43 @@ export function listThemes() {
 }
 
 export function resolveThemeTokens(themeId: string, mode: ThemeMode) {
-  const plugin = plugins.get(themeId);
-  if (!plugin) throw new Error(`主题尚未注册：${themeId}`);
-  return resolveTokens(plugin, mode);
-}
-
-export function getTooltipContrastRatio(themeId: string, mode: ThemeMode) {
-  return tooltipContrast(resolveThemeTokens(themeId, mode));
+  const theme = plugins.get(themeId);
+  if (!theme) throw new Error(`主题尚未注册：${themeId}`);
+  return resolveTokens(theme, mode);
 }
 
 export function applyTheme(themeId: string, mode: ThemeMode) {
-  const tokens = resolveThemeTokens(themeId, mode);
+  const theme = plugins.get(themeId);
+  if (!theme) throw new Error(`主题尚未注册：${themeId}`);
+  const tokens = resolveTokens(theme, mode);
   const root = document.documentElement;
   const nextTokens = new Set(Object.keys(tokens));
   appliedTokens.forEach((name) => {
     if (!nextTokens.has(name)) root.style.removeProperty(name);
   });
-  for (const [name, value] of Object.entries(tokens) as [ThemeTokenName, string][]) {
-    root.style.setProperty(name, value);
-  }
+  // 令牌以 important 优先级写入：组件库在 :root 里用 !important 固定了字体等令牌，普通内联声明压不过它
+  for (const [name, value] of Object.entries(tokens) as [string, string][]) root.style.setProperty(name, value, 'important');
   appliedTokens.clear();
   nextTokens.forEach((name) => appliedTokens.add(name));
+  applyStylesheet(theme);
+  appliedThemeId = themeId;
   root.dataset.theme = mode;
   root.dataset.accent = themeId;
+  // 光效图层只对声明它的主题生效：样式表与指针跟踪都读这个标记
+  if (theme.effects.pointerLight) root.dataset.light = 'on';
+  else delete root.dataset.light;
+  // 玻璃层入场只对带背景滤镜的主题生效：样式表据此让磨砂层从零半径长到主题取值
+  const frosted = tokens['--moni-panel-backdrop'] !== 'none' || tokens['--moni-glass-backdrop'] !== 'none';
+  if (frosted) root.dataset.glass = 'on';
+  else delete root.dataset.glass;
   root.style.colorScheme = mode;
 }
 
 export function subscribeThemeRegistry(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function getThemeRegistryVersion() {

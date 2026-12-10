@@ -29,7 +29,7 @@ export function WorkspaceDocument({ note, vault, path, settings, infoTab, onInfo
   const { motionDisabled } = useApp();
   return (
     <div className="document-workspace">
-      <section className="workspace-content">
+      <section className="workspace-content" data-slot="content">
         <EditorPane
           note={note}
           vault={vault}

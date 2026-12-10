@@ -227,6 +227,8 @@ export default function App() {
     if (!settings) return;
     document.documentElement.dataset.density = settings.appearance.density;
     document.documentElement.dataset.pattern = settings.appearance.backgroundPattern && !settings.appearance.lowPowerMode ? 'on' : 'off';
+    // 低负载模式暂停装饰背景：壁纸与背景滤镜交给样式表按这个标记关闭
+    document.documentElement.dataset.lowPower = settings.appearance.lowPowerMode ? 'on' : 'off';
     // 减弱时标记为 reduced；应用内明确选择“完整动效”时标记为 full，覆盖系统偏好
     if (motionDisabled) document.documentElement.dataset.motion = 'reduced';
     else if (motion === 'never') document.documentElement.dataset.motion = 'full';

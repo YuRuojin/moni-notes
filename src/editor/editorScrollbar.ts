@@ -22,12 +22,14 @@ export function editorScrollbar(host: HTMLElement, rail: HTMLElement): Extension
       host.classList.add('has-custom-scrollbar');
       scroller.id = `moni-editor-scroller-${crypto.randomUUID()}`;
       overlay.classList.add('editor-scrollbar');
+      overlay.dataset.slot = 'scrollbar';
       overlay.setAttribute('role', 'scrollbar');
       overlay.setAttribute('aria-label', '正文滚动条');
       overlay.setAttribute('aria-controls', scroller.id);
       overlay.setAttribute('aria-orientation', 'vertical');
       overlay.tabIndex = 0;
       thumb.className = 'editor-scrollbar-thumb';
+      thumb.dataset.slot = 'scrollbar-thumb';
       overlay.append(thumb);
 
       const updateMetrics = () => {

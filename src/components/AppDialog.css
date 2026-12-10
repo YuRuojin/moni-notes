@@ -39,8 +39,10 @@
   transform-origin: center;
 }
 
+/* 入场动画只保留向后填充，并且不动画透明度：向前填充会让面板在动画结束后仍然处于动画状态，
+   透明度小于一的祖先同样会建立背景根，两种情况都会让后代的背景滤镜取不到对话框背后的画面 */
 .app-dialog[data-state='open'] .app-dialog-frame {
-  animation: app-dialog-in var(--moni-duration-slow) var(--moni-ease-spring) both;
+  animation: app-dialog-in var(--moni-duration-slow) var(--moni-ease-spring) backwards;
 }
 
 .app-dialog[data-state='closed'] .app-dialog-frame {
@@ -71,14 +73,21 @@
   min-height: 0;
   max-height: inherit;
   padding: 42px 44px 30px;
+  border-radius: var(--moni-dialog-radius);
+  backdrop-filter: var(--moni-glass-backdrop);
 }
 
+/* 背景层：气泡主题由裁剪路径切出外形；圆角方框主题把裁剪关掉，改用圆角、描边与外阴影 */
 .app-dialog-bubble::before {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--animal-bg-color);
-  clip-path: var(--moni-dialog-clip);
+  box-sizing: border-box;
+  background-color: var(--moni-glass-fill-layer);
+  border: var(--moni-dialog-border);
+  border-radius: var(--moni-dialog-radius);
+  box-shadow: var(--moni-glass-layers), var(--moni-dialog-shadow);
+  clip-path: var(--moni-dialog-shape, var(--moni-dialog-clip));
   content: '';
 }
 
@@ -103,6 +112,7 @@
 .app-dialog-header {
   flex-shrink: 0;
   min-width: 0;
+  padding-right: var(--moni-dialog-header-reserve);
 }
 
 .app-dialog-title {
@@ -163,11 +173,11 @@
   flex-shrink: 0;
 }
 
-/* 关闭按钮固定在窗口右上角；选择器带上级元素，避免组件库的定位规则覆盖 */
+/* 关闭按钮的位置由主题给出：气泡主题挂在窗口右上角之外，圆角方框主题收进面板内侧 */
 .app-dialog-frame > .app-dialog-close {
   position: absolute;
-  top: -15px;
-  right: -15px;
+  top: var(--moni-dialog-close-top);
+  right: var(--moni-dialog-close-right);
   width: 46px;
   height: 46px;
   padding: 0;
@@ -199,8 +209,8 @@
 }
 
 @keyframes app-dialog-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.92); }
-  to { opacity: 1; transform: none; }
+  from { transform: translateY(14px) scale(0.92); }
+  to { transform: none; }
 }
 
 @keyframes app-dialog-out {
@@ -229,7 +239,7 @@
   }
 
   .app-dialog-frame > .app-dialog-close {
-    top: -10px;
-    right: -4px;
+    top: var(--moni-dialog-close-top-compact);
+    right: var(--moni-dialog-close-right-compact);
   }
 }

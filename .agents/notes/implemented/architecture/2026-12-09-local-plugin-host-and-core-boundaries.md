@@ -10,9 +10,9 @@ Status: implemented
 
 ## Decision
 
-宿主固定拥有文档 UUID、修订号、CRDT 正文、文件事务、历史、同步队列、仓库授权、凭据与插件生命周期。插件包使用目录或 ZIP 导入，包含 `manifest.json`、可选 Worker 逻辑、主题令牌和视图定义。导入先校验完整包与目标身份，再写入应用配置下的插件目录；启用状态独立保存，禁用和卸载不修改 Vault 正文。
+宿主固定拥有文档 UUID、修订号、CRDT 正文、文件事务、历史、同步队列、仓库授权、凭据与插件生命周期。插件包使用目录或 ZIP 导入，包含 `manifest.json`、可选 Worker 逻辑、主题令牌与部件造型和视图定义。导入先校验完整包与目标身份，再写入应用配置下的插件目录；启用状态独立保存，禁用和卸载不修改 Vault 正文。
 
-插件清单声明稳定 `pluginId`、`apiVersion`、最低应用版本、权限、命令、主题、视图、网络域名和事件范围。`plugin_manifest_schema` 返回由 Rust 类型生成的 JSON Schema，Agent 与 MCP 可以读取同一契约。主题不需要文档权限。文档读取、文档写入和插件独立存储分别授权；插件不能直接访问 SQLite、任意文件、宿主 DOM 或其他插件内存。
+插件清单声明稳定 `pluginId`、`apiVersion`、最低应用版本、权限、命令、主题、视图、网络域名和事件范围。`plugin_manifest_schema` 返回由 Rust 类型生成的 JSON Schema，Agent 与 MCP 可以读取同一契约。主题贡献可以携带部件造型与盒尺寸开关，契约见[主题部件造型契约](2026-12-10-theme-slot-contract.md)。主题不需要文档权限。文档读取、文档写入和插件独立存储分别授权；插件不能直接访问 SQLite、任意文件、宿主 DOM 或其他插件内存。
 
 插件逻辑运行在独立 Web Worker，宿主通过带请求标识、插件标识和权限上下文的 JSON 消息调用。文档能力只访问当前窗口的活动仓库。`networkDomains` 为空时 Worker 的 fetch、WebSocket、EventSource 与 XMLHttpRequest 不能访问外部域名。命令执行返回明确错误并设置超时，插件异常不会中止正文保存。
 

@@ -168,9 +168,11 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
   return (
     <motion.aside
       className="right-panel"
+      data-slot="panel"
+      data-panel="info"
       aria-label="笔记信息"
-      initial={motionInitial(motionDisabled, { opacity: 0, x: 18 })}
-      animate={{ opacity: 1, x: 0 }}
+      initial={motionInitial(motionDisabled, { x: 18 })}
+      animate={{ x: 0 }}
       exit={{ opacity: 0, x: 12 }}
     >
       <div className="right-panel-header">

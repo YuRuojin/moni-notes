@@ -125,7 +125,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
           </div>
         </div>
       </header>
-      <div className="editor-toolbar" role="toolbar" aria-label="Markdown 格式">
+      <div className="editor-toolbar" role="toolbar" aria-label="Markdown 格式" data-slot="toolbar">
         <div className="toolbar-group">
           <Tooltip title={`撤销 ${primaryBinding(settings, 'editor.undo')}`}><Button type="text" size="small" icon={<Undo2 size={18} />} aria-label="撤销" onClick={() => editorRef.current?.undo()} /></Tooltip>
           <Tooltip title={`重做 ${primaryBinding(settings, 'editor.redo')}`}><Button type="text" size="small" icon={<Redo2 size={18} />} aria-label="重做" onClick={() => editorRef.current?.redo()} /></Tooltip>
@@ -151,7 +151,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
         <div className="editor-page-inner">
           <MarkdownEditor ref={editorRef} note={note} settings={settings} onWikiLink={onWikiLink} onPasteFiles={onPasteFiles} scrollbarRail={scrollbarRailRef} onReady={onReady} />
         </div>
-        <div className="editor-scrollbar-rail" ref={scrollbarRailRef} />
+        <div className="editor-scrollbar-rail" data-slot="scrollbar-track" ref={scrollbarRailRef} />
       </div>
       <footer className="editor-statusbar">
         <span>{characters} 字符</span>

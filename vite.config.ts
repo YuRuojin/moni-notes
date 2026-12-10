@@ -10,7 +10,8 @@ const projectRoot = process.cwd();
 
 type SplashVariable = '--splash-bg' | '--splash-text' | '--splash-text-secondary' | '--splash-accent' | '--splash-accent-soft' | '--splash-on-accent' | '--splash-border' | '--splash-surface';
 
-// 开屏界面的颜色全部来自主题令牌：基础色取自核心令牌，强调色取自各个内置主题
+// 开屏界面的颜色全部来自主题令牌：每个内置主题都输出整套开屏变量，
+// 主题覆盖了核心令牌（例如界面底色）时开屏界面跟随主题；插件主题在构建期不可见，沿用核心取值
 const splashSource: Record<SplashVariable, ThemeTokenName> = {
   '--splash-bg': '--animal-bg-color',
   '--splash-text': '--animal-text-color',
@@ -22,8 +23,7 @@ const splashSource: Record<SplashVariable, ThemeTokenName> = {
   '--splash-surface': '--animal-bg-color-secondary',
 };
 
-const coreVariables: SplashVariable[] = ['--splash-bg', '--splash-text', '--splash-text-secondary', '--splash-border', '--splash-surface'];
-const accentVariables: SplashVariable[] = ['--splash-accent', '--splash-accent-soft', '--splash-on-accent'];
+const splashVariables = Object.keys(splashSource) as SplashVariable[];
 
 function tokenValue(tokens: ThemeTokens, name: ThemeTokenName) {
   const value = tokens[name];
@@ -42,14 +42,14 @@ function splashPalette() {
   const rules: string[] = [];
   for (const mode of ['light', 'dark'] as ThemeMode[]) {
     const selector = mode === 'light' ? '#moni-splash' : `[data-theme='${mode}'] #moni-splash`;
-    rules.push(splashRule(selector, { ...coreThemeTokens[mode], ...defaultTheme.tokens[mode] }, [...coreVariables, ...accentVariables]));
+    rules.push(splashRule(selector, { ...coreThemeTokens[mode], ...defaultTheme.tokens[mode] }, splashVariables));
   }
   for (const theme of builtInThemes) {
     for (const mode of ['light', 'dark'] as ThemeMode[]) {
       const selector = mode === 'light'
         ? `[data-accent='${theme.id}'] #moni-splash`
         : `[data-theme='${mode}'][data-accent='${theme.id}'] #moni-splash`;
-      rules.push(splashRule(selector, theme.tokens[mode], accentVariables));
+      rules.push(splashRule(selector, { ...coreThemeTokens[mode], ...theme.tokens[mode] }, splashVariables));
     }
   }
   return rules.join('');
@@ -61,13 +61,35 @@ function assertShellBackground() {
   const constant = (name: string) => {
     const match = new RegExp(`${name}: &str = "(#[0-9a-f]{6})"`).exec(source);
     if (!match) throw new Error(`src-tauri/src/startup.rs 中找不到常量 ${name}。`);
-    return match[1];
+    return match[1].toLowerCase();
+  };
+  const core = {
+    light: constant('SHELL_BACKGROUND_LIGHT'),
+    dark: constant('SHELL_BACKGROUND_DARK'),
   };
   for (const mode of ['light', 'dark'] as ThemeMode[]) {
-    const shell = constant(mode === 'light' ? 'SHELL_BACKGROUND_LIGHT' : 'SHELL_BACKGROUND_DARK');
-    const token = tokenValue(coreThemeTokens[mode], '--animal-bg-color');
-    if (shell.toLowerCase() !== token.toLowerCase()) {
-      throw new Error(`原生窗口底色 ${shell} 与主题令牌 --animal-bg-color（${mode}：${token}）不一致。`);
+    const token = tokenValue(coreThemeTokens[mode], '--animal-bg-color').toLowerCase();
+    if (core[mode] !== token) {
+      throw new Error(`原生窗口底色 ${core[mode]} 与主题令牌 --animal-bg-color（${mode}：${token}）不一致。`);
+    }
+  }
+  // 覆盖了核心底色的主题在 Rust 里单独声明窗口底色，这里逐个核对
+  const declared = new Map<string, { light: string; dark: string }>();
+  for (const match of source.matchAll(/\("([a-z][a-z0-9-]*)", "(#[0-9a-f]{6})", "(#[0-9a-f]{6})"\)/g)) {
+    declared.set(match[1], { light: match[2].toLowerCase(), dark: match[3].toLowerCase() });
+  }
+  for (const theme of builtInThemes) {
+    for (const mode of ['light', 'dark'] as ThemeMode[]) {
+      const token = tokenValue({ ...coreThemeTokens[mode], ...theme.tokens[mode] }, '--animal-bg-color').toLowerCase();
+      const shell = declared.get(theme.id)?.[mode] ?? core[mode];
+      if (shell !== token) {
+        throw new Error(`主题「${theme.id}」的原生窗口底色 ${shell} 与主题令牌 --animal-bg-color（${mode}：${token}）不一致。`);
+      }
+    }
+  }
+  for (const id of declared.keys()) {
+    if (!builtInThemes.some((theme) => theme.id === id)) {
+      throw new Error(`src-tauri/src/startup.rs 声明了未注册主题 ${id} 的窗口底色。`);
     }
   }
 }

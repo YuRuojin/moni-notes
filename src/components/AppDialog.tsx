@@ -74,6 +74,7 @@ export function AppDialog({ open, title, description, size = 'default', footer, 
           <Dialog.Content
             forceMount
             className={`app-dialog${view.size === 'settings' ? ' app-dialog-settings' : ''}`}
+            data-slot="dialog"
             data-state={open ? 'open' : 'closed'}
             data-instant={reopened ? 'true' : undefined}
             aria-hidden={!open}

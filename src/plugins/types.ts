@@ -2,6 +2,12 @@ export interface ThemeContribution {
   id: string;
   label: string;
   tokens: Record<'light' | 'dark', Record<string, string>>;
+  /** 语义部件的造型声明，键是 `部件`、`部件:变体`、`部件:状态` 或 `部件:变体:状态`。 */
+  slots?: Record<string, Record<string, string>>;
+  /** 是否允许改变盒尺寸的属性与令牌。 */
+  allowBoxSize?: boolean;
+  /** 主题申请的运行时光效；未声明的开关一律关闭。 */
+  effects?: { pointerLight?: boolean };
 }
 
 export interface CommandContribution {

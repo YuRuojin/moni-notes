@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { ThemeValidationError, themeManifestSchema, validateThemeManifest } from '@moni-notes/theme-sdk';
 import * as z from 'zod/v4';
 import { callCore } from './core.js';
 import { pluginAuthoringGuide } from './guide.js';
@@ -104,6 +105,25 @@ function createServer() {
     inputSchema: z.object({}),
     annotations: { readOnlyHint: true },
   }, async () => respond(async () => pluginAuthoringGuide));
+
+  server.registerTool('get_theme_schema', {
+    description: '取得 Moni Notes 主题清单的 JSON Schema：令牌、语义部件、可声明的属性与取值语法。创作主题前调用。',
+    inputSchema: z.object({}),
+    annotations: { readOnlyHint: true },
+  }, async () => respond(async () => themeManifestSchema()));
+
+  server.registerTool('validate_theme', {
+    description: '校验主题清单，通过时返回规范化结果，未通过时返回全部问题。清单通过后放进插件 manifest.json 的 themes 里安装。',
+    inputSchema: z.object({ manifest: z.record(z.string(), z.unknown()).describe('完整的主题清单对象。') }),
+    annotations: { readOnlyHint: true },
+  }, async (input) => respond(async () => {
+    try {
+      return { valid: true, theme: validateThemeManifest(input.manifest) };
+    } catch (error) {
+      if (error instanceof ThemeValidationError) return { valid: false, issues: error.issues };
+      throw error;
+    }
+  }));
 
   server.registerTool('list_plugins', {
     description: '列出已安装插件及其清单、权限和启用状态。需要插件管理授权。',

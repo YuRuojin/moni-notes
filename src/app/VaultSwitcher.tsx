@@ -62,6 +62,7 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
       <Popover.Portal>
         <Popover.Content
           className="vault-switcher-panel"
+          data-slot="popover"
           sideOffset={8}
           align="start"
           collisionPadding={10}

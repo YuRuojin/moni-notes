@@ -30,25 +30,27 @@
   outline: none;
   color: var(--animal-text-color-secondary);
   cursor: pointer;
-  transition: background-color var(--moni-duration-base) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-out);
   user-select: none;
 }
 
 .settings-nav-item:hover {
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
   color: var(--animal-text-color);
   transform: translateX(2px);
 }
 
 .settings-nav-item:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 1px;
 }
 
 .settings-nav-item.is-active {
   border-color: var(--moni-panel-border);
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
   font-weight: 800;
   animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }

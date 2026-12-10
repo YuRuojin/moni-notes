@@ -12,7 +12,7 @@ Status: implemented
 
 本地核心服务只监听回环地址。每个请求必须携带 Bearer 令牌，配置包含独立启用状态、按 Vault 划分的读写授权和插件管理授权。未授权 Vault、未授权写入及未授权插件操作立即拒绝。插件管理授权代表用户允许持有该连接的 Agent 安装、更新、启停和卸载插件，一句话安装不需要在每次调用时再次确认。撤销插件管理授权后立即停止这些能力。
 
-MCP 工具覆盖 `search_documents`、`read_document`、`list_backlinks`、`create_document`、`apply_document_patch`、`get_revision`、`list_changes`，并增加 `list_vaults`、`get_vault`、`get_plugin_manifest_schema`、`get_plugin_authoring_guide`、`list_plugins`、`install_plugin`、`set_plugin_enabled`、`remove_plugin`。`get_vault` 提供创建文档所需的目录修订号。`install_plugin` 同时接受本地目录/ZIP 路径和由文本文件组成的完整插件包。插件包只写入应用插件暂存目录，沿用现有清单、路径、大小、版本与资源校验；安装成功后默认启用，可通过参数明确控制。
+MCP 工具覆盖 `search_documents`、`read_document`、`list_backlinks`、`create_document`、`apply_document_patch`、`get_revision`、`list_changes`，并增加 `list_vaults`、`get_vault`、`get_plugin_manifest_schema`、`get_plugin_authoring_guide`、`list_plugins`、`install_plugin`、`set_plugin_enabled`、`remove_plugin`、`get_theme_schema`、`validate_theme`。`get_vault` 提供创建文档所需的目录修订号。`install_plugin` 同时接受本地目录/ZIP 路径和由文本文件组成的完整插件包。插件包只写入应用插件暂存目录，沿用现有清单、路径、大小、版本与资源校验；安装成功后默认启用，可通过参数明确控制。主题清单由应用与 MCP 共用的校验器检查，契约见[主题部件造型契约](2026-12-10-theme-slot-contract.md)。
 
 文档写入通过带 `vaultId`、预期修订号和 `operationId` 的核心入口提交。历史记录增加来源字段，MCP 写入使用 `mcp`，界面与既有内部调用使用 `app`，外部文件扫描使用 `external`，同步保留原始操作来源。MCP 的 Markdown 补丁入口采用整篇目标正文加基础修订号，由 Rust 转换为 CRDT 增量；过期修订在提交前拒绝，相同 `operationId` 的已提交重试优先返回当前文档结果。`list_changes` 从持久化历史读取，支持按文档和数量限制筛选。仓库数据库结构版本 4 增加历史来源字段，旧版本升级前创建并校验 SQLite 备份。
 
@@ -45,7 +45,7 @@ MCP 工具覆盖 `search_documents`、`read_document`、`list_backlinks`、`crea
 ## Testing
 
 - `npm run build` 验证前端生产构建、CSP 启动脚本哈希和 MCP TypeScript 构建。
-- `npm run test:mcp` 使用官方 MCP v2 Client 通过真实 `stdio` 完成初始化、工具发现和插件创作指南读取。
+- `npm run test:mcp` 使用官方 MCP v2 Client 通过真实 `stdio` 完成初始化、工具发现和插件创作指南读取，工具发现包含主题 Schema 与主题校验工具。
 - `cargo test --manifest-path src-tauri/Cargo.toml` 的 13 项测试覆盖真实文档与插件工作流、错误令牌、权限撤销、幂等重试、过期修订、历史来源及旧结构备份升级。
 - `cargo clippy --manifest-path src-tauri/Cargo.toml -- -D warnings` 与 `cargo fmt --check --manifest-path src-tauri/Cargo.toml` 通过。
 - `npm run test:desktop` 在隔离配置的真实 Tauri 客户端中，使用官方 MCP Client 完成 Vault 授权、目录修订查询、笔记创建、读取、搜索、反向链接、修改、历史查询、插件包提交、Worker 视图运行、启停、卸载与权限撤销。

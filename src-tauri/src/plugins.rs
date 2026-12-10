@@ -26,6 +26,23 @@ pub struct ThemeContribution {
     pub id: String,
     pub label: String,
     pub tokens: BTreeMap<String, BTreeMap<String, String>>,
+    /// 语义部件的造型声明，键是 `部件`、`部件:变体`、`部件:状态` 或 `部件:变体:状态`；语义校验在应用注册主题时执行。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<BTreeMap<String, BTreeMap<String, String>>>,
+    /// 是否允许改变盒尺寸的属性与令牌。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_box_size: Option<bool>,
+    /// 主题申请的运行时光效；未声明的开关一律关闭。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effects: Option<ThemeEffects>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThemeEffects {
+    /// 指针光效：应用把指针位置写进玻璃表面，样式表据此绘制跟随指针的高光。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pointer_light: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, JsonSchema)]

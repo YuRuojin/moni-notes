@@ -27,6 +27,7 @@ export function DocumentTabs({ vaultId, tabs, activeId, onSelect, onClose }: Doc
           <div
             key={tab.id}
             className={`document-tab${active ? ' is-active' : ''}`}
+            data-slot="tab"
             role="tab"
             aria-selected={active}
             tabIndex={active ? 0 : -1}

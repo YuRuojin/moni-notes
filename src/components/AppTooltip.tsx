@@ -19,6 +19,7 @@ export function AppTooltip({ title, placement = 'top', children }: AppTooltipPro
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             className="app-tooltip"
+            data-slot="tooltip"
             side={side}
             align={align}
             sideOffset={8}

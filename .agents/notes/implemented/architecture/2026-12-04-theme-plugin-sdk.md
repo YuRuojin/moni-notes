@@ -10,9 +10,15 @@ Status: implemented
 
 本地插件通过 `manifest.json` 声明主题，由 `src/plugins/host.ts` 校验运行状态后调用 `src/themes/registry.ts`。插件主题标识使用 `<pluginId>:<themeId>`，设置菜单与内置主题共用列表。全局 `window.moniNotesPluginSdk` 只提供只读主题查询，写入入口保留在插件宿主内部。
 
-`src/themes/types.ts` 定义主题契约。每个主题提供稳定标识、显示名称以及完整的浅色、深色令牌组。令牌名称限制在 `--animal-*` 和 `--moni-*` 命名空间，可以覆盖颜色、字体、圆角、间距、密度和动效参数。标识重复、版本不支持、缺少任一模式、令牌名称为空或令牌值无效时，注册立即抛出错误。
+`@moni-notes/theme-sdk` 定义主题契约，`src/themes/types.ts` 从包里重导出类型。每个主题提供稳定标识、显示名称以及完整的浅色、深色令牌组。令牌名称限制在 `--animal-*` 和 `--moni-*` 命名空间，可以覆盖颜色、字体、圆角、间距、密度和动效参数。标识重复、版本不支持、缺少任一模式、令牌名称为空或令牌值无效时，注册立即抛出错误。第二版主题在令牌之外可以按语义部件声明造型并申请运行时光效，部件契约、盒尺寸开关、光效开关与校验规则见[主题部件造型契约](2026-12-10-theme-slot-contract.md)。
 
-`src/themes/builtins.ts` 保存预编译的核心令牌和三套内置主题。注册表合并核心令牌与插件覆盖项，把结果写入根元素的内联 CSS 变量。切换主题时移除上一个插件独有且新主题未声明的变量，禁用或卸载插件时注销对应主题。
+`src/themes/builtins.ts` 保存预编译的核心令牌和五套内置主题（清爽薄荷、温暖珊瑚、森林新绿、简约玻璃、粉黛玻璃）。注册表合并核心令牌与插件覆盖项，把结果以 `important` 优先级写入根元素的内联 CSS 变量，压过组件库在 `:root` 里带 `!important` 的声明。切换主题时移除上一个插件独有且新主题未声明的变量，禁用或卸载插件时注销对应主题。
+
+核心令牌同时给出外壳与控件的外观参数：外壳的点阵纹理 `--moni-shell-texture` 与壁纸 `--moni-shell-wallpaper` 分层，面板的填充 `--moni-panel-fill`、边缘高光与投影 `--moni-panel-edge`、描边宽度 `--moni-panel-border-width` 与背景滤镜 `--moni-panel-backdrop`，顶栏的背景滤镜 `--moni-header-backdrop`，指针光效的颜色 `--moni-light-color` 与半径 `--moni-light-radius`，控件立体厚度系数 `--moni-depth`，叠加在厚度之上的 `--moni-btn-primary-shadow`、`--moni-field-ring`、`--moni-field-error-ring`、`--moni-field-warning-ring`，以及对话框的圆角、描边、外阴影、关闭按钮位置与标题预留。叠加阴影的默认值使用零尺寸透明阴影，`none` 与阴影列表写在同一条 `box-shadow` 声明里会让整条声明失效。`--moni-dialog-shape` 不属于核心令牌，只有声明它的主题才会改变对话框外形。
+
+玻璃材质由三组核心令牌表达：控件与浮层的填充 `--moni-glass-fill*`，边缘高光与投影 `--moni-glass-layers*`，背后的模糊 `--moni-glass-backdrop*`；核心默认值与原有不透明外观一致。选中与悬停的文字、描边与指示条取 `--moni-selected-text`、`--moni-selected-border`、`--moni-selected-bar`、`--moni-active-border`、`--moni-btn-border-hover`、`--moni-btn-text-hover`，通知浮层投影取 `--moni-notification-shadow`，它们的默认值都等于原有的硬编码取值。
+
+共享规则对所有主题同时生效。为单个主题新增的视觉效果必须挂在核心默认为零尺寸阴影或透明的项目令牌上，规则里不得直接引用组件库的 `--animal-*` 令牌：组件库令牌在每个主题下都有非空取值，核心层无法把它清零。两套玻璃主题的取值与这条约束的具体做法见[简约玻璃主题](../feature/2026-12-11-minimal-glass-theme.md)与[粉黛玻璃主题](../feature/2026-12-11-light-glass-theme.md)，玻璃表面的分层见[玻璃表面的两层结构](2026-12-11-glass-surface-layers.md)。
 
 提示气泡使用 `--moni-tooltip-bg` 和 `--moni-tooltip-text`，组件内容强制继承前景色。注册时按照 WCAG 相对亮度公式检查两种模式，文字与背景对比度必须达到 `4.5:1`。覆盖这两个令牌时必须使用十六进制颜色，以便在注册阶段完成检查。气泡通过 AppTooltip 的 Portal 脱离裁剪容器，布局处理见[悬浮气泡裁剪与弹窗退出布局](../bug-fix/2026-12-05-overlay-layout-and-dialog-exit.md)。
 
@@ -22,6 +28,7 @@ Status: implemented
 
 ```json
 {
+  "apiVersion": 1,
   "id": "ocean",
   "label": "宁静海洋",
   "tokens": {
@@ -47,7 +54,7 @@ Status: implemented
 
 ### 插件直接注入样式表
 
-直接注入样式表能表达任意 CSS，实现门槛较低。插件会影响权限提示、同步错误和其他全局节点，宿主也无法检查颜色对比度或清理插件独有令牌，因此公共入口只接受命名空间受限的设计令牌。
+直接注入样式表能表达任意 CSS，实现门槛较低。插件会影响权限提示、同步错误和其他全局节点，宿主也无法检查颜色对比度或清理插件独有令牌，因此公共入口只接受命名空间受限的设计令牌。第二版主题的部件造型同样走受限声明，公共入口仍然不接受原始样式表。
 
 ### 主页面直接注册插件脚本
 
@@ -61,4 +68,4 @@ Status: implemented
 
 ## Testing
 
-`npm run build` 通过。真实注册表检查覆盖薄荷、珊瑚、森林的浅色和深色组合，浅色提示对比度均为 `12.06:1`，深色均为 `13.15:1`。本地插件验收使用真实目录和 ZIP 导入，覆盖主题注册、禁用后注销、重新启用和卸载。
+`npm run build` 通过。真实注册表检查覆盖薄荷、珊瑚、森林的浅色和深色组合，浅色提示对比度均为 `12.06:1`，深色均为 `13.15:1`；粉黛玻璃的提示对比度为浅色 `16.54:1`、深色 `14.19:1`，简约玻璃为浅色 `17.93:1`、深色 `15.55:1`。本地插件验收使用真实目录和 ZIP 导入，覆盖主题注册、禁用后注销、重新启用和卸载。第二版主题的验收见[主题部件造型契约](2026-12-10-theme-slot-contract.md)。

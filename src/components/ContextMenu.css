@@ -1,6 +1,7 @@
 .application-context-menu {
   position: fixed;
   z-index: 4000;
+  isolation: isolate;
   display: flex;
   width: 248px;
   max-height: min(560px, calc(100vh - 16px));
@@ -8,10 +9,9 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-md);
-  background: var(--animal-bg-color);
-  box-shadow: var(--animal-shadow-lg);
+  box-shadow: var(--moni-glass-layers), var(--animal-shadow-lg);
   transform-origin: top left;
 }
 
@@ -36,7 +36,8 @@
 .context-menu-item:hover:not(:disabled),
 .context-menu-item:focus-visible {
   outline: none;
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
   transform: translateX(2px);
 }
 

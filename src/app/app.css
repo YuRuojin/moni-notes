@@ -98,21 +98,24 @@
   border: 2px solid transparent;
   border-radius: var(--moni-radius-md);
   outline: none;
-  background: transparent;
+  background-color: var(--moni-glass-fill-text);
+  box-shadow: var(--moni-glass-layers);
+  backdrop-filter: var(--moni-glass-backdrop-control);
   color: var(--animal-text-color);
   font-family: var(--animal-font-family);
   cursor: pointer;
-  transition: background-color var(--moni-duration-base) var(--moni-ease-out), border-color var(--moni-duration-base) var(--moni-ease-out);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), border-color var(--moni-duration-base) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .vault-switcher-button:hover,
 .vault-switcher-button.is-open {
   border-color: var(--moni-panel-border);
-  background: var(--animal-bg-color);
+  background-color: var(--moni-glass-fill-hover);
+  box-shadow: var(--moni-glass-layers-hover);
 }
 
 .vault-switcher-button:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 2px;
 }
 
@@ -162,14 +165,20 @@
   border: none;
   border-radius: var(--moni-radius-pill);
   outline: none;
-  background: var(--animal-bg-color-secondary);
+  background-color: var(--moni-glass-fill-muted);
+  box-shadow: var(--moni-glass-layers);
   color: var(--animal-text-color-secondary);
   font-family: var(--animal-font-family);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--moni-duration-base) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
+  backdrop-filter: var(--moni-glass-backdrop-control);
+  transition: background-color var(--moni-duration-base) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out), transform var(--moni-duration-fast) var(--moni-ease-spring);
+}
+
+.sync-chip:hover {
+  box-shadow: var(--moni-glass-layers-hover);
 }
 
 .sync-chip:active {
@@ -177,7 +186,7 @@
 }
 
 .sync-chip:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 2px;
 }
 
@@ -195,8 +204,8 @@
 }
 
 .sync-chip.is-active {
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--animal-primary-color-bg);
+  color: var(--moni-selected-text);
 }
 
 .sync-chip.is-active .sync-chip-dot {
@@ -205,7 +214,7 @@
 }
 
 .sync-chip.is-success {
-  background: var(--animal-success-color-bg);
+  background-color: var(--animal-success-color-bg);
   color: var(--animal-success-color-active);
 }
 
@@ -214,7 +223,7 @@
 }
 
 .sync-chip.is-warning {
-  background: var(--animal-warning-color-bg);
+  background-color: var(--animal-warning-color-bg);
   color: var(--animal-warning-color-active);
 }
 
@@ -223,7 +232,7 @@
 }
 
 .sync-chip.is-danger {
-  background: var(--animal-error-color-bg);
+  background-color: var(--animal-error-color-bg);
   color: var(--animal-error-color-active);
 }
 
@@ -240,16 +249,16 @@
 
 .vault-switcher-panel {
   z-index: 2100;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   width: min(540px, calc(100vw - 20px));
   max-height: min(660px, calc(100dvh - 84px));
   padding: 12px;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-lg);
   outline: none;
-  background: var(--animal-bg-color);
-  box-shadow: var(--animal-shadow-lg);
+  box-shadow: var(--moni-glass-layers), var(--animal-shadow-lg);
   animation: moni-pop-in var(--moni-duration-base) var(--moni-ease-spring);
 }
 
@@ -282,12 +291,13 @@
 
 .vault-switcher-row:hover,
 .vault-switcher-row:focus-visible {
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
   transform: translateX(2px);
 }
 
 .vault-switcher-row:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--animal-primary-color);
+  box-shadow: inset 0 0 0 2px var(--moni-focus-ring);
 }
 
 .vault-switcher-row.is-current {
@@ -325,11 +335,9 @@
 
 @keyframes moni-pop-in {
   from {
-    opacity: 0;
     transform: translateY(-6px) scale(0.95);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
@@ -473,9 +481,7 @@
   padding: 56px 20px 18px;
   overflow-y: auto;
   background-color: var(--moni-shell);
-  background-image:
-    radial-gradient(color-mix(in srgb, var(--animal-primary-color) 25%, transparent) 1.4px, transparent 1.4px),
-    radial-gradient(color-mix(in srgb, var(--animal-primary-color) 15%, transparent) 1px, transparent 1px);
+  background-image: var(--moni-shell-texture);
   background-position: 0 0, 7px 7px;
   background-size: 28px 28px, 14px 14px;
 }
@@ -494,12 +500,13 @@ html[data-pattern='off'] .launcher-shell {
 }
 
 .launcher-card {
+  position: relative;
+  isolation: isolate;
   width: min(760px, 100%);
   padding: 34px 34px 26px;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-xl);
-  background: var(--animal-bg-color);
-  box-shadow: var(--animal-shadow-lg);
+  box-shadow: var(--moni-glass-layers), var(--animal-shadow-lg);
 }
 
 .launcher-brand {
@@ -652,13 +659,14 @@ html[data-pattern='off'] .launcher-shell {
 
 .launcher-vault:hover,
 .launcher-vault:focus-visible {
-  border-color: var(--animal-primary-color);
-  background: var(--moni-hover-bg);
+  border-color: var(--moni-btn-border-hover);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
   transform: translateX(2px);
 }
 
 .launcher-vault:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--animal-primary-color);
+  box-shadow: inset 0 0 0 2px var(--moni-focus-ring);
 }
 
 .launcher-vault.is-unavailable {
@@ -669,7 +677,7 @@ html[data-pattern='off'] .launcher-shell {
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
-  color: var(--animal-primary-color-active);
+  color: var(--moni-selected-text);
 }
 
 .launcher-footer {
@@ -697,7 +705,9 @@ html[data-pattern='off'] .launcher-shell {
   padding: 0 10px;
   border: 1px solid var(--animal-border-color-light);
   border-radius: var(--moni-radius-md);
-  background: var(--animal-bg-color);
+  background-color: var(--moni-glass-fill);
+  box-shadow: var(--moni-glass-layers);
+  backdrop-filter: var(--moni-glass-backdrop-control);
 }
 
 .document-tabs {
@@ -728,21 +738,23 @@ html[data-pattern='off'] .launcher-shell {
   color: var(--animal-text-color-secondary);
   cursor: pointer;
   user-select: none;
-  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out);
+  transition: background-color var(--moni-duration-fast) var(--moni-ease-out), box-shadow var(--moni-duration-fast) var(--moni-ease-out), color var(--moni-duration-fast) var(--moni-ease-out);
 }
 
 .document-tab:hover {
-  background: var(--animal-bg-color-secondary);
+  background-color: var(--moni-glass-fill-tab-hover);
+  box-shadow: var(--moni-glass-layers-hover);
 }
 
 .document-tab.is-active {
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
   animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
 }
 
 .document-tab:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--animal-primary-color);
+  box-shadow: inset 0 0 0 2px var(--moni-focus-ring);
 }
 
 .document-tab-name {

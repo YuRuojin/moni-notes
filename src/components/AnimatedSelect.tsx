@@ -16,12 +16,12 @@ interface AnimatedSelectProps {
 export function AnimatedSelect({ options, value, onChange, placeholder = '请选择', disabled, className, ...aria }: AnimatedSelectProps) {
   return (
     <Select.Root value={value} onValueChange={onChange} disabled={disabled}>
-      <Select.Trigger className={`animated-select-trigger${className ? ` ${className}` : ''}`} {...aria}>
+      <Select.Trigger className={`animated-select-trigger${className ? ` ${className}` : ''}`} data-slot="field" {...aria}>
         <Select.Value placeholder={placeholder} />
         <Select.Icon className="animated-select-arrow"><ChevronDown size={16} /></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Content className="animated-select-content" position="popper" sideOffset={7} collisionPadding={12}>
+        <Select.Content className="animated-select-content" data-slot="popover" position="popper" sideOffset={7} collisionPadding={12}>
           <Select.ScrollUpButton className="animated-select-scroll"><ChevronUp size={14} /></Select.ScrollUpButton>
           <Select.Viewport className="animated-select-viewport">
             {options.map((option) => (

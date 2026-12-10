@@ -2,6 +2,7 @@ import { registerPluginCommands, type CommandContext, type CommandDefinition } f
 import { failureMessage, onPluginSyncRequested, onVaultChange, vaultApi } from '../lib/vaultApi';
 import { showNotice } from '../lib/notify';
 import { registerTheme, unregisterTheme } from '../themes/registry';
+import type { ThemePlugin } from '../themes/types';
 import type { InstalledPlugin, PluginManifest, ViewEvent, ViewNode } from './types';
 import type { PluginSyncRequest, PluginSyncResult, SyncStatus } from '../types';
 
@@ -393,7 +394,12 @@ async function start(installed: InstalledPlugin) {
   try {
     for (const theme of installed.manifest.themes) {
       const id = `${installed.manifest.id}:${theme.id}`;
-      registerTheme({ apiVersion: 1, id, label: `${installed.manifest.name} · ${theme.label}`, tokens: theme.tokens });
+      const label = `${installed.manifest.name} · ${theme.label}`;
+      // 清单里出现部件声明、盒尺寸开关或光效开关时按第二版主题注册，否则保持只含令牌的第一版
+      const manifest: ThemePlugin = theme.slots || theme.allowBoxSize !== undefined || theme.effects !== undefined
+        ? { apiVersion: 2, id, label, tokens: theme.tokens, slots: theme.slots, allowBoxSize: theme.allowBoxSize, effects: theme.effects }
+        : { apiVersion: 1, id, label, tokens: theme.tokens };
+      registerTheme(manifest);
       registeredThemes.push(id);
     }
     const unregisterCommands = registerPluginCommands(installed.manifest.id, commandDefinitions(installed.manifest));

@@ -229,12 +229,13 @@ export function ContextMenuProvider({ settings, children }: { settings: AppSetti
               key="application-context-menu"
               ref={menuRef}
               className="application-context-menu"
+              data-slot="popover"
               style={{ left: menu.x, top: menu.y }}
               role="menu"
               aria-label="上下文操作"
               data-shortcut-scope="menu"
-              initial={motionInitial(motionDisabled, { opacity: 0, scale: 0.92, y: -6 })}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
+              initial={motionInitial(motionDisabled, { scale: 0.92, y: -6 })}
+              animate={{ scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.97, y: -2 }}
               transition={motionTransition(motionDisabled, { duration: 0.18, ease: [0.34, 1.56, 0.64, 1] })}
               onContextMenu={(event) => event.preventDefault()}

@@ -32,7 +32,9 @@ input {
   border: 1px solid var(--animal-border-color);
   border-radius: var(--moni-radius-sm, 12px);
   color: var(--animal-text-color);
-  background: var(--animal-bg-color);
+  background-color: var(--moni-glass-fill, var(--animal-bg-color));
+  box-shadow: var(--moni-glass-layers, 0 0 0 0 transparent);
+  backdrop-filter: var(--moni-glass-backdrop-control, none);
   font: inherit;
 }
 
@@ -42,7 +44,8 @@ button {
 }
 
 button:hover:not(:disabled) {
-  background: var(--moni-hover-bg, var(--animal-bg-color-secondary));
+  background-color: var(--moni-glass-fill-text-hover, var(--moni-hover-bg, var(--animal-bg-color-secondary)));
+  box-shadow: var(--moni-glass-layers-hover, 0 0 0 0 transparent);
 }
 
 button:disabled {

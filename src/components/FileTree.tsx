@@ -225,7 +225,7 @@ export function FileTree(props: FileTreeProps) {
           <Tooltip title="排序" placement="bottom"><Button type="text" size="small" className="file-tool-button" icon={<ArrowUpDown size={16} />} aria-label="排序" aria-expanded={sortMenuOpen} onClick={() => setSortMenuOpen((open) => !open)} /></Tooltip>
           <AnimatePresence>
             {sortMenuOpen ? (
-              <motion.div className="tree-sort-menu" initial={motionInitial(motionDisabled, { opacity: 0, scale: 0.96, y: -5 })} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, y: -3 }}>
+              <motion.div className="tree-sort-menu" initial={motionInitial(motionDisabled, { scale: 0.96, y: -5 })} animate={{ scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97, y: -3 }}>
                 <div className="tree-sort-options" role="menu" aria-label="目录排序方式">
                   {([
                     { label: '手动顺序', value: 'manual' },
@@ -333,6 +333,7 @@ export function FileTree(props: FileTreeProps) {
                     key={row.id}
                     data-row-id={row.id}
                     className={`tree-row tree-row-${row.node.kind}${isSelected ? ' is-selected' : ''}${isDropTarget ? ' is-drop-target' : ''}`}
+                    data-slot="tree-item"
                     style={{ height: rowHeight, transform: `translateY(${index * rowHeight}px)`, paddingLeft: 10 + row.depth * 16 }}
                     role="treeitem"
                     aria-level={row.depth + 1}

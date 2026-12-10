@@ -10,6 +10,22 @@ body,
   margin: 0;
 }
 
+/* 主题壁纸画在根容器上：外壳与启动器在玻璃主题下保持透明，壁纸透过半透明面板与背景滤镜显出来 */
+#root {
+  background: var(--moni-shell-wallpaper);
+}
+
+/* 低负载模式暂停装饰背景：壁纸换成纯色底，面板与控件的背景滤镜一并关闭。
+   主题把令牌写在根元素上，这里在根容器上覆盖继承下来的取值，不与主题的内联声明竞争。 */
+html[data-low-power='on'] #root {
+  background: var(--animal-bg-color);
+  --moni-panel-backdrop: none;
+  --moni-header-backdrop: none;
+  --moni-glass-backdrop: none;
+  --moni-glass-backdrop-control: none;
+  --moni-glass-rim-backdrop: none;
+}
+
 body {
   overflow: hidden;
   background: var(--moni-shell);
@@ -28,9 +44,7 @@ input {
   height: 100dvh;
   overflow: hidden;
   background-color: var(--moni-shell);
-  background-image:
-    radial-gradient(color-mix(in srgb, var(--animal-primary-color) 25%, transparent) 1.4px, transparent 1.4px),
-    radial-gradient(color-mix(in srgb, var(--animal-primary-color) 15%, transparent) 1px, transparent 1px);
+  background-image: var(--moni-shell-texture);
   background-position: 0 0, 7px 7px;
   background-size: 28px 28px, 14px 14px;
 }
@@ -45,6 +59,7 @@ input {
   padding: 0 8px 0 10px;
   border-bottom: 1px solid var(--moni-panel-border);
   background: var(--moni-header);
+  backdrop-filter: var(--moni-header-backdrop);
 }
 
 /* 顶栏左侧：独立的文件面板按钮与“切换仓库”按钮 */
@@ -63,8 +78,9 @@ input {
 }
 
 .topbar-icon-button[aria-pressed='true'] {
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
 }
 
 .global-search {
@@ -96,8 +112,9 @@ input {
 }
 
 .topbar-actions button[class*='animal-btn-'][aria-pressed='true'] {
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
 }
 
 .window-controls {
@@ -146,29 +163,32 @@ html[data-pattern='off'] .app-shell {
 }
 
 .workspace-sidebar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: 0 0 280px;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-lg);
-  background: var(--animal-bg-color);
+  box-shadow: var(--moni-panel-edge);
 }
 
 .quick-rail {
   position: relative;
   z-index: 20;
+  isolation: isolate;
   display: flex;
   margin-right: 14px;
   flex: 0 0 54px;
   flex-direction: column;
   gap: 8px;
   padding: 8px 5px;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-lg);
-  background: var(--animal-bg-color);
+  box-shadow: var(--moni-panel-edge);
 }
 
 .quick-rail button {
@@ -232,8 +252,9 @@ html[data-pattern='off'] .app-shell {
 }
 
 .file-tool-button[aria-pressed='true'] {
-  background: var(--animal-primary-color-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected);
+  color: var(--moni-selected-text);
 }
 
 .tree-sort-wrapper {
@@ -245,12 +266,94 @@ html[data-pattern='off'] .app-shell {
   top: calc(100% + 7px);
   left: -45px;
   z-index: 100;
+  isolation: isolate;
   width: 176px;
   padding: 12px;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-md);
-  background: var(--animal-bg-color);
-  box-shadow: var(--animal-shadow-lg);
+  box-shadow: var(--moni-glass-layers), var(--animal-shadow-lg);
+}
+
+/* 玻璃表面分成两层：磨砂中心与边缘折射带。
+   背景滤镜只读取同一个背景根里已经绘制的内容：表面自己带背景滤镜时，它的后代元素取不到界面背后的画面，
+   因此两层的滤镜都放在伪元素上，表面本体只保留描边与投影。
+   填充画在折射带上，折射带铺满表面，磨砂层再叠在它上面：填充只叠加一次，
+   表面本体不再画填充，部件声明写在表面上的底色因此落在两层之下、仍然透出来。
+   折射带画在磨砂层之下，宽度取 --moni-glass-rim-width；宽度为零、滤镜与填充为默认值时两层都不产生像素。 */
+.workspace-sidebar::before,
+.quick-rail::before,
+.right-panel::before,
+.tree-sort-menu::before,
+.animated-select-content::before,
+.application-context-menu::before,
+.vault-switcher-panel::before,
+.launcher-card::before {
+  position: absolute;
+  inset: var(--moni-glass-rim-width);
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow: var(--moni-glass-core-edge);
+  content: '';
+  pointer-events: none;
+}
+
+.workspace-sidebar::after,
+.quick-rail::after,
+.right-panel::after,
+.tree-sort-menu::after,
+.animated-select-content::after,
+.application-context-menu::after,
+.vault-switcher-panel::after,
+.launcher-card::after {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  box-shadow: var(--moni-glass-rim-edge);
+  content: '';
+  pointer-events: none;
+}
+
+.workspace-sidebar::after,
+.quick-rail::after,
+.right-panel::after {
+  background: var(--moni-panel-fill);
+}
+
+.tree-sort-menu::after,
+.animated-select-content::after,
+.application-context-menu::after,
+.vault-switcher-panel::after,
+.launcher-card::after {
+  background: var(--moni-glass-fill-layer);
+}
+
+.workspace-sidebar::before,
+.quick-rail::before,
+.right-panel::before {
+  backdrop-filter: var(--moni-panel-backdrop);
+}
+
+.workspace-sidebar::after,
+.quick-rail::after,
+.right-panel::after {
+  backdrop-filter: var(--moni-glass-rim-backdrop);
+}
+
+.tree-sort-menu::before,
+.animated-select-content::before,
+.application-context-menu::before,
+.vault-switcher-panel::before,
+.launcher-card::before {
+  backdrop-filter: var(--moni-glass-backdrop);
+}
+
+.tree-sort-menu::after,
+.animated-select-content::after,
+.application-context-menu::after,
+.vault-switcher-panel::after,
+.launcher-card::after {
+  backdrop-filter: var(--moni-glass-rim-backdrop);
 }
 
 .tree-sort-options {
@@ -276,8 +379,9 @@ html[data-pattern='off'] .app-shell {
 .tree-sort-option:hover,
 .tree-sort-option:focus-visible,
 .tree-sort-option.is-active {
-  background: var(--moni-hover-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
+  color: var(--moni-selected-text);
 }
 
 .tree-sort-option:hover,
@@ -326,7 +430,7 @@ html[data-pattern='off'] .app-shell {
 
 .tree-row:hover,
 .tree-row:focus-visible {
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
 }
 
 .tree-row:focus-visible {
@@ -335,9 +439,9 @@ html[data-pattern='off'] .app-shell {
 }
 
 .tree-row.is-selected {
-  border-color: color-mix(in srgb, var(--animal-primary-color) 55%, var(--animal-border-color));
-  background: var(--animal-primary-color-bg);
-  box-shadow: inset 3px 0 0 var(--animal-primary-color);
+  border-color: var(--moni-selected-border);
+  background-color: var(--moni-glass-fill-selected);
+  box-shadow: var(--moni-glass-layers-selected), inset 3px 0 0 var(--moni-selected-bar);
   color: var(--animal-text-color);
   font-weight: 700;
 }
@@ -397,9 +501,11 @@ html[data-pattern='off'] .app-shell {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-lg);
-  background: var(--animal-bg-color);
+  background: var(--moni-panel-fill);
+  box-shadow: var(--moni-panel-edge);
+  backdrop-filter: var(--moni-panel-backdrop);
 }
 
 .workspace-content > .animal-no-data-to37x,
@@ -501,9 +607,11 @@ html[data-pattern='off'] .app-shell {
   min-height: 50px;
   margin: 14px var(--moni-inset) 6px;
   padding: 7px 10px;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-md);
-  background: var(--animal-bg-color);
+  background-color: var(--moni-glass-fill);
+  box-shadow: var(--moni-glass-layers);
+  backdrop-filter: var(--moni-glass-backdrop-control);
 }
 
 .toolbar-group {
@@ -568,6 +676,22 @@ html[data-pattern='off'] .app-shell {
   font-size: 12px;
 }
 
+/* 内容墨色：正文里的链接、标签、代码、任务框与提示块取墨色令牌，界面本身不出现色相。
+   墨色令牌的核心默认值就是主题的主色与语义色，没有覆盖墨色令牌的主题在正文里保持原有配色；
+   把界面改成灰阶的主题只在这里留下颜色。 */
+.cm-editor {
+  --animal-primary-color: var(--moni-ink-accent-line);
+  --animal-primary-color-active: var(--moni-ink-accent);
+  --animal-primary-color-bg: var(--moni-ink-accent-soft);
+  --animal-warning-color: var(--moni-ink-warning);
+  --animal-warning-color-bg: var(--moni-ink-warning-soft);
+  --animal-success-color: var(--moni-ink-success);
+  --animal-success-color-bg: var(--moni-ink-success-soft);
+  --animal-error-color: var(--moni-ink-danger);
+  --animal-error-color-active: var(--moni-ink-danger);
+  --animal-error-color-bg: var(--moni-ink-danger-soft);
+}
+
 .cm-md-heading {
   color: var(--animal-text-color);
   font-weight: 800;
@@ -621,7 +745,7 @@ html[data-pattern='off'] .app-shell {
 .cm-md-highlight {
   padding: 1px 3px;
   border-radius: var(--moni-radius-xs);
-  background: var(--animal-warning-color-bg);
+  background: var(--moni-ink-mark);
   color: var(--animal-text-color);
 }
 
@@ -1294,7 +1418,7 @@ html[data-pattern='off'] .app-shell {
 
 .search-result:hover,
 .search-result:focus-visible {
-  background: var(--moni-hover-bg);
+  background-color: var(--moni-glass-fill-text-hover);
 }
 
 .search-result:focus-visible {
@@ -1517,7 +1641,7 @@ html[data-pattern='off'] .app-shell {
     position: static;
     width: 100%;
     height: 100%;
-    background: var(--animal-bg-color);
+    background: var(--moni-panel-fill);
     box-shadow: var(--animal-shadow-lg);
   }
 

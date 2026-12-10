@@ -1,10 +1,15 @@
-export type ThemeMode = 'light' | 'dark';
-export type ThemeTokenName = `--animal-${string}` | `--moni-${string}`;
-export type ThemeTokens = Partial<Record<ThemeTokenName, string>>;
+import type { ThemeManifest } from '@moni-notes/theme-sdk';
 
-export interface ThemePlugin {
-  apiVersion: 1;
-  id: string;
-  label: string;
-  tokens: Record<ThemeMode, ThemeTokens>;
-}
+export type {
+  ThemeEffects,
+  ThemeManifest,
+  ThemeManifestV1,
+  ThemeManifestV2,
+  ThemeMode,
+  ThemeTokenName,
+  ThemeTokens,
+  ValidatedTheme,
+} from '@moni-notes/theme-sdk';
+
+/** 主题清单在应用里的名字：内置主题与插件主题共用同一份格式。 */
+export type ThemePlugin = ThemeManifest;

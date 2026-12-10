@@ -7,6 +7,14 @@ use tauri::AppHandle;
 pub const SHELL_BACKGROUND_LIGHT: &str = "#fcfbf5";
 pub const SHELL_BACKGROUND_DARK: &str = "#1d2a26";
 
+/// 覆盖了核心底色的内置主题：窗口底色按主题取值，顺序为主题标识、浅色底色、深色底色。
+/// `vite.config.ts` 在构建期逐项核对这张表与令牌是否一致。
+/// 第三方插件主题在构建期不可见，窗口底色沿用核心取值。
+pub const THEME_BACKGROUNDS: &[(&str, &str, &str)] = &[
+    ("glass", "#ffffff", "#0c0c0d"),
+    ("powder-glass", "#f7f8f3", "#0c100e"),
+];
+
 /// 窗口创建之前读取的最小启动配置：主题、动态效果偏好与低负载设置。
 /// 不读取仓库、目录快照或设备会话中的任何列表。
 #[derive(Clone, Debug)]
@@ -38,11 +46,12 @@ impl BootPreferences {
     }
 
     pub fn background(&self) -> tauri::window::Color {
-        parse_hex(if self.dark() {
-            SHELL_BACKGROUND_DARK
-        } else {
-            SHELL_BACKGROUND_LIGHT
-        })
+        let entry = THEME_BACKGROUNDS.iter().find(|entry| entry.0 == self.accent);
+        let value = match entry {
+            Some((_, light, dark)) => if self.dark() { *dark } else { *light },
+            None => if self.dark() { SHELL_BACKGROUND_DARK } else { SHELL_BACKGROUND_LIGHT },
+        };
+        parse_hex(value)
     }
 }
 

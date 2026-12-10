@@ -9,8 +9,9 @@
   padding: 0 16px;
   border: none;
   border-radius: var(--moni-radius-pill);
-  background: var(--moni-field-bg);
-  box-shadow: 0 3px 0 0 var(--moni-field-shadow);
+  background-color: var(--moni-field-bg);
+  backdrop-filter: var(--moni-glass-backdrop-control);
+  box-shadow: var(--moni-glass-layers), var(--moni-field-ring), 0 calc(3px * var(--moni-depth)) 0 0 var(--moni-field-shadow);
   color: var(--animal-text-color);
   font-family: var(--animal-font-family);
   font-size: 14px;
@@ -20,25 +21,26 @@
 }
 
 .animated-select-trigger:hover {
-  box-shadow: 0 3px 0 0 var(--moni-field-shadow-hover);
+  box-shadow: var(--moni-glass-layers-hover), var(--moni-field-ring), 0 calc(3px * var(--moni-depth)) 0 0 var(--moni-field-shadow-hover);
 }
 
 .animated-select-trigger:active {
-  transform: translateY(2px);
+  box-shadow: var(--moni-glass-layers-active), var(--moni-field-ring), 0 calc(3px * var(--moni-depth)) 0 0 var(--moni-field-shadow);
+  transform: translateY(calc(2px * var(--moni-depth)));
 }
 
 .animated-select-trigger:focus-visible {
-  outline: 2px solid var(--animal-primary-color);
+  outline: 2px solid var(--moni-focus-ring);
   outline-offset: 2px;
 }
 
 .animated-select-trigger[data-state='open'] {
-  box-shadow: 0 3px 0 0 var(--moni-focus-ring), 0 0 0 3px var(--moni-focus-glow);
+  box-shadow: var(--moni-glass-layers-hover), var(--moni-field-ring), 0 calc(3px * var(--moni-depth)) 0 0 var(--moni-focus-ring), 0 0 0 3px var(--moni-focus-glow);
 }
 
 .animated-select-trigger[data-disabled] {
-  box-shadow: none;
-  background: var(--moni-field-disabled);
+  background-color: var(--moni-field-disabled);
+  box-shadow: var(--moni-field-ring);
   color: var(--animal-text-color-disabled);
   cursor: not-allowed;
 }
@@ -58,25 +60,27 @@
 }
 
 .animated-select-trigger[data-state='open'] .animated-select-arrow {
-  color: var(--animal-primary-color-active);
+  color: var(--moni-btn-text-hover);
   transform: rotate(180deg);
 }
 
 .animated-select-content {
   z-index: 2200;
+  isolation: isolate;
   min-width: var(--radix-select-trigger-width);
   max-width: calc(100vw - 24px);
   overflow: hidden;
-  border: 2px solid var(--moni-panel-border);
+  border: var(--moni-panel-border-width) solid var(--moni-panel-border);
   border-radius: var(--moni-radius-md);
-  background: var(--animal-bg-color);
-  box-shadow: var(--animal-shadow-lg);
+  box-shadow: var(--moni-glass-layers), var(--animal-shadow-lg);
   color: var(--animal-text-color);
   transform-origin: var(--radix-select-content-transform-origin);
 }
 
+/* 入场动画只保留向后填充，并且不动画透明度：向前填充与透明度小于一的祖先都会建立背景根，
+   磨砂层取不到浮层背后的画面 */
 .animated-select-content[data-state='open'] {
-  animation: animated-select-in var(--moni-duration-base) var(--moni-ease-spring) both;
+  animation: animated-select-in var(--moni-duration-base) var(--moni-ease-spring) backwards;
 }
 
 .animated-select-content[data-state='closed'] {
@@ -106,20 +110,21 @@
 }
 
 .animated-select-option[data-highlighted] {
-  background: var(--moni-hover-bg);
-  color: var(--animal-primary-color-active);
+  background-color: var(--moni-glass-fill-text-hover);
+  box-shadow: var(--moni-glass-layers-hover);
+  color: var(--moni-btn-text-hover);
   transform: translateX(2px);
 }
 
 .animated-select-option[data-state='checked'] {
-  color: var(--animal-primary-color-active);
+  color: var(--moni-selected-text);
   font-weight: 800;
 }
 
 .animated-select-indicator {
   display: inline-flex;
   align-items: center;
-  color: var(--animal-primary-color-active);
+  color: var(--moni-selected-text);
 }
 
 .animated-select-scroll {
@@ -132,8 +137,8 @@
 }
 
 @keyframes animated-select-in {
-  from { opacity: 0; transform: scale(0.92) translateY(-6px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { transform: scale(0.92) translateY(-6px); }
+  to { transform: scale(1) translateY(0); }
 }
 
 @keyframes animated-select-out {
