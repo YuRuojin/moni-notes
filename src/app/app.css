@@ -784,13 +784,26 @@ html[data-pattern='off'] .launcher-shell {
   opacity: 1;
 }
 
-.document-presence {
+.document-presence-bar {
   display: flex;
   flex-shrink: 0;
   align-items: center;
+  width: 292px;
+  height: 44px;
+  margin-bottom: 8px;
+  margin-left: 14px;
+  padding: 0 10px;
+  border: 1px solid var(--animal-border-color-light);
+  border-radius: var(--moni-radius-md);
+  background-color: var(--moni-glass-fill);
+  box-shadow: var(--moni-glass-layers);
+  backdrop-filter: var(--moni-glass-backdrop-control);
+}
+
+.document-presence {
+  display: flex;
+  align-items: center;
   gap: 4px;
-  padding-left: 8px;
-  border-left: 1px solid var(--animal-border-color-light);
 }
 
 .presence-avatar {

@@ -16,7 +16,7 @@ import { McpSettings } from './McpSettings';
 import { clearLegacyPrototype, readLegacyPrototype } from '../lib/legacyPrototype';
 import { showNotice } from '../lib/notify';
 import { failureMessage, onSyncChanged, vaultApi } from '../lib/vaultApi';
-import type { AppearanceSettings, EditorSettings, FileSettings, SettingsSection } from '../settings/model';
+import { isBackgroundPatternEnabled, type AppearanceSettings, type EditorSettings, type FileSettings, type SettingsSection } from '../settings/model';
 import { getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from '../themes';
 import type { SyncMode, SyncPolicy, SyncProfile, SyncState, Vault } from '../types';
 
@@ -289,7 +289,7 @@ function SyncSection({ vault }: { vault: Vault }) {
   const network = draft.mode !== 'localOnly';
   const badge = syncBadge(state);
   const modeOptions = [
-    ...(vault.vaultType === 'team'
+    ...(vault.type === 'team'
       ? [{ key: 'localOnly', label: '仅这台设备（保留团队身份）' }, { key: 'teamServer', label: '团队服务器' }]
       : [{ key: 'localOnly', label: '仅这台设备' }, { key: 'personalServer', label: '个人服务器' }, { key: 'teamServer', label: '团队服务器' }, { key: 'webDav', label: 'WebDAV' }]),
     ...providers.map((provider) => ({ key: provider.id, label: provider.provider.label })),
@@ -314,7 +314,7 @@ function SyncSection({ vault }: { vault: Vault }) {
         </div>
         <Button icon={syncing ? <Loader2 size={16} className="moni-spinner" aria-hidden /> : <Cloud size={16} />} disabled={syncing || !network || state.paused} aria-busy={syncing} onClick={() => void syncNow()}>立即同步</Button>
       </div>
-      <SettingRow title="同步方式" description={vault.vaultType !== 'team' && draft.mode === 'teamServer' ? '保存后这个仓库会被标记为团队仓库。' : undefined}>
+      <SettingRow title="同步方式" description={vault.type !== 'team' && draft.mode === 'teamServer' ? '保存后这个仓库会被标记为团队仓库。' : undefined}>
         <AnimatedSelect
           value={draft.mode === 'plugin' ? draft.providerId : draft.mode}
           onChange={(value) => updateDraft(value.startsWith('plugin:')
@@ -375,7 +375,7 @@ interface SettingsViewProps {
 }
 
 export function SettingsView({ vault }: SettingsViewProps) {
-  const { settings, updateSettings, settingsOpen, settingsSection } = useApp();
+  const { settings, updateSettings, settingsOpen, settingsSection, accent } = useApp();
   const [section, setSection] = useState<SettingsSection>(settingsSection ?? 'editor');
   useSyncExternalStore(subscribeThemeRegistry, getThemeRegistryVersion);
   const themeOptions = listThemes().map((theme) => ({ key: theme.id, label: theme.label }));
@@ -467,15 +467,25 @@ export function SettingsView({ vault }: SettingsViewProps) {
                 <AnimatedSelect value={settings.appearance.theme} onChange={(theme) => updateAppearance({ theme: theme as AppearanceSettings['theme'] })} options={[{ key: 'system', label: '跟随系统' }, { key: 'light', label: '浅色' }, { key: 'dark', label: '深色' }]} aria-label="基础颜色" />
               </SettingRow>
               <SettingRow title="主题">
-                <AnimatedSelect value={settings.appearance.accent} onChange={(accent) => updateAppearance({ accent })} options={themeOptions} aria-label="主题" />
+                <AnimatedSelect value={accent} onChange={(accent) => updateAppearance({ accent })} options={themeOptions} aria-label="主题" />
               </SettingRow>
               <SettingRow title="界面密度">
                 <AnimatedSelect value={settings.appearance.density} onChange={(density) => updateAppearance({ density: density as AppearanceSettings['density'] })} options={[{ key: 'comfortable', label: '舒适' }, { key: 'compact', label: '紧凑' }]} aria-label="界面密度" />
               </SettingRow>
               <SettingRow title="显示页内标题"><Switch checked={settings.appearance.showPageTitle} onChange={(showPageTitle) => updateAppearance({ showPageTitle })} /></SettingRow>
+              <SettingRow title="显示标签页"><Switch checked={settings.appearance.showDocumentTabs} onChange={(showDocumentTabs) => updateAppearance({ showDocumentTabs })} /></SettingRow>
               <SettingRow title="显示快捷功能栏"><Switch checked={settings.appearance.showQuickRail} onChange={(showQuickRail) => updateAppearance({ showQuickRail })} /></SettingRow>
               <SettingRow title="显示笔记信息栏"><Switch checked={settings.appearance.showRightPanel} onChange={(showRightPanel) => updateAppearance({ showRightPanel })} /></SettingRow>
-              <SettingRow title="显示双层点阵背景"><Switch checked={settings.appearance.backgroundPattern} onChange={(backgroundPattern) => updateAppearance({ backgroundPattern })} disabled={settings.appearance.lowPowerMode} /></SettingRow>
+              <SettingRow title="显示协作成员" description="仅在团队仓库中有其他参与者时显示，成员条位于笔记信息栏上方。">
+                <Switch checked={vault?.type === 'team' && settings.appearance.showCollaborators} onChange={(showCollaborators) => updateAppearance({ showCollaborators })} disabled={vault?.type !== 'team'} />
+              </SettingRow>
+              <SettingRow title="显示双层点阵背景" description="按主题分别保存；简约玻璃与粉黛玻璃默认关闭。">
+                <Switch
+                  checked={isBackgroundPatternEnabled(settings.appearance, accent)}
+                  onChange={(enabled) => updateAppearance({ backgroundPattern: { ...settings.appearance.backgroundPattern, [accent]: enabled } })}
+                  disabled={settings.appearance.lowPowerMode}
+                />
+              </SettingRow>
               <SettingRow title="动态效果" description="减少动态效果会关闭界面过渡动画，开屏界面保持静态的品牌与文字。">
                 <AnimatedSelect value={settings.appearance.motion} onChange={(motion) => updateAppearance({ motion: motion as AppearanceSettings['motion'] })} options={[{ key: 'system', label: '跟随系统' }, { key: 'full', label: '完整动效' }, { key: 'reduced', label: '减少动态效果' }]} aria-label="动态效果" disabled={settings.appearance.lowPowerMode} />
               </SettingRow>

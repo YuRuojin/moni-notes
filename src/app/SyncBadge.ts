@@ -6,7 +6,7 @@ export interface SyncBadgeView {
 }
 
 const statusText: Record<SyncState['status'], string> = {
-  idle: '仅保存在这台设备',
+  idle: '本地',
   syncing: '正在同步',
   synced: '已同步',
   offlineWaiting: '等待网络',

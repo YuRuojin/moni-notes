@@ -46,9 +46,9 @@ Status: implemented
 
 ## 设置接线
 
-低负载模式暂停装饰背景：根元素带 `data-low-power='on'` 时，样式表在 `#root` 上把壁纸换成 `--animal-bg-color`，并把 `--moni-panel-backdrop`、`--moni-header-backdrop`、`--moni-glass-backdrop`、`--moni-glass-backdrop-control`、`--moni-glass-rim-backdrop` 覆盖为 `none`。标记由 `src/main.tsx` 按启动配置在首帧之前写入，由 `src/App.tsx` 按设置核对。主题把令牌以 important 写在根元素上，样式表在根容器上覆盖继承下来的取值，两处互不竞争。
+低负载模式暂停装饰背景：根元素带 `data-low-power='on'` 时，样式表在 `#root` 上把壁纸换成 `--animal-bg-color`。`src/themes/registry.ts` 在解析有效令牌时把 `--moni-panel-backdrop`、`--moni-header-backdrop`、`--moni-glass-backdrop`、`--moni-glass-backdrop-control`、`--moni-glass-rim-backdrop` 覆盖为 `none`，应用与插件视图共用这条解析入口。因此页面、挂载到 `document.body` 的 Portal 浮层和 iframe 都取得关闭滤镜后的取值。标记由 `src/main.tsx` 按启动配置在首帧之前写入，由 `src/App.tsx` 按设置核对。
 
-指针光效随「动态效果」与低负载模式关闭：低负载模式会把 `data-motion` 写成 `reduced`，光效模块据此停手。「显示双层点阵背景」只管点阵纹理，玻璃主题没有点阵，壁纸不随它变化。
+指针光效随「动态效果」与低负载模式关闭：低负载模式会把 `data-motion` 写成 `reduced`，光效模块据此停手。「显示双层点阵背景」按主题保存，两个玻璃主题提供点阵并默认关闭，壁纸不随它变化。具体契约见[标签页、协作成员条与逐主题点阵](2026-12-11-document-tabs-presence-and-theme-patterns.md)。
 
 ## 指针光效
 
@@ -90,7 +90,7 @@ open-vetta 的卡片只有边框与半透明底。玻璃面板浮在彩色壁纸
 
 ### 壁纸跟随「显示双层点阵背景」
 
-这个设置的名字与作用范围都是点阵纹理，玻璃主题的纹理取 `none`，开关对它没有效果。壁纸属于主题自己的装饰背景，只随低负载模式关闭。
+这个设置的名字与作用范围都是点阵纹理，两个玻璃主题默认关闭，用户可以为当前主题单独开启。壁纸属于主题自己的装饰背景，只随低负载模式关闭。
 
 ## Consequences
 

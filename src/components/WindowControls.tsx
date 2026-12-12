@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react';
 import { Button } from 'animal-island-ui';
 import { Copy, Minus, Square, X } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { isMobilePlatform } from '../lib/platform';
 
 export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
+  const mobile = isMobilePlatform();
 
   useEffect(() => {
+    if (mobile) return;
     let active = true;
     let unlisten: (() => void) | undefined;
     const window = getCurrentWindow();
@@ -18,7 +21,9 @@ export function WindowControls() {
       active = false;
       unlisten?.();
     };
-  }, []);
+  }, [mobile]);
+
+  if (mobile) return null;
 
   return (
     <div className="window-controls" aria-label="窗口控制">

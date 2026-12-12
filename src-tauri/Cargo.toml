@@ -28,8 +28,8 @@ serde_json = "1"
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-clipboard-manager = "2.5.0"
 tauri-plugin-opener = "2.7.3"
-tauri-plugin-single-instance = "2"
-tauri-plugin-window-state = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-vnidrop-fs = "0.1"
 notify = "9.0.0"
 walkdir = "2.5.1"
 sha2 = "0.11.3"
@@ -56,6 +56,10 @@ percent-encoding = "2.3.2"
 
 [dev-dependencies]
 dav-server = "0.12.0"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"

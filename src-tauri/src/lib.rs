@@ -41,6 +41,109 @@ fn get_native_info() -> NativeInfo {
     }
 }
 
+#[tauri::command]
+fn mobile_workspace_home(app: AppHandle) -> Result<String, CommandError> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let root = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?
+            .join(if cfg!(target_os = "android") {
+                "files"
+            } else {
+                ""
+            })
+            .join("workspaces");
+        std::fs::create_dir_all(&root)?;
+        return Ok(root.to_string_lossy().to_string());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = app;
+        Err(CommandError::new(
+            "unsupported-platform",
+            "当前平台没有移动端工作区。",
+        ))
+    }
+}
+
+#[tauri::command]
+fn mobile_import_target(app: AppHandle) -> Result<String, CommandError> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    {
+        let home = mobile_workspace_home(app)?;
+        return Ok(PathBuf::from(home)
+            .join(format!("import-{}", uuid::Uuid::new_v4().simple()))
+            .to_string_lossy()
+            .to_string());
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = app;
+        Err(CommandError::new(
+            "unsupported-platform",
+            "当前平台没有移动端导入目录。",
+        ))
+    }
+}
+
+#[tauri::command(async)]
+fn mobile_prepare_import(
+    vault_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), CommandError> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return vault::prepare_external_import(&state_arc(&state), &vault_id);
+    }
+    Err(CommandError::new(
+        "unsupported-platform",
+        "当前平台没有移动端导入目录。",
+    ))
+}
+
+#[tauri::command(async)]
+fn mobile_complete_import(
+    vault_id: String,
+    state: State<'_, Arc<AppState>>,
+) -> Result<(), CommandError> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        let state = state_arc(&state);
+        let root = vault::vault_root(&state, &vault_id)?;
+        return vault::start_watcher(&state, &vault_id, &root.to_string_lossy());
+    }
+    Err(CommandError::new(
+        "unsupported-platform",
+        "当前平台没有移动端导入目录。",
+    ))
+}
+
+#[tauri::command(async)]
+fn mobile_export_snapshot(
+    vault_id: String,
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+) -> Result<String, CommandError> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        let directory = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| error.to_string())?
+            .join(if cfg!(target_os = "android") {
+                "files"
+            } else {
+                ""
+            })
+            .join("external-snapshots");
+        let path = vault::export_external_snapshot(&state_arc(&state), &vault_id, &directory)?;
+        return Ok(path.to_string_lossy().to_string());
+    }
+    Err(CommandError::new(
+        "unsupported-platform",
+        "当前平台没有移动端外部目录。",
+    ))
+}
+
 fn window_label(webview: &WebviewWindow) -> String {
     webview.label().to_string()
 }
@@ -391,6 +494,12 @@ fn window_open_vault(
     app: AppHandle,
     state: State<'_, Arc<AppState>>,
 ) -> Result<String, CommandError> {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        return Err(CommandError::new(
+            "unsupported-platform",
+            "移动端使用单窗口工作区。",
+        ));
+    }
     if let Some(id) = &vault_id {
         vault::precheck_vault(&state_arc(&state), id)?;
     }
@@ -917,8 +1026,8 @@ fn plugin_sync_complete(
     sync::complete_plugin_sync(&state_arc(&state), &vault_id, &plugin_id, result)
 }
 
-#[tauri::command(async)]
-fn sync_test_connection(
+#[tauri::command]
+async fn sync_test_connection(
     vault_id: String,
     mut profile: SyncProfile,
     state: State<'_, Arc<AppState>>,
@@ -935,7 +1044,10 @@ fn sync_test_connection(
             "这个同步方式由对应客户端执行连接测试。",
         ));
     }
-    webdav::test(&profile)
+    // WebDAV 使用阻塞客户端，必须放到阻塞线程执行：在异步上下文里创建或丢弃它的运行时会 panic
+    tauri::async_runtime::spawn_blocking(move || webdav::test(&profile))
+        .await
+        .map_err(|error| CommandError::new("sync-test-failed", format!("连接测试异常结束：{error}")))?
 }
 
 #[tauri::command(async)]
@@ -1031,6 +1143,7 @@ fn install_events(app: &AppHandle, state: &Arc<AppState>) {
 
 /// 第二次启动应用时不再创建第二个进程，而是激活已有窗口或新建窗口，
 /// 避免两个进程同时写设备会话与仓库数据库。
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn focus_existing_window(app: &AppHandle) {
     let windows = app.webview_windows();
     let target = windows
@@ -1061,7 +1174,14 @@ pub fn run_cli() -> Option<Result<(), String>> {
 pub fn run() {
     // 进程进入应用代码的时刻是全部启动阶段的时间基准
     let entered_ms = storage::epoch_ms(std::time::SystemTime::now());
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_vnidrop_fs::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_opener::init());
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             focus_existing_window(app);
         }))
@@ -1069,10 +1189,8 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tauri_plugin_window_state::StateFlags::all())
                 .build(),
-        )
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_opener::init())
+        );
+    builder
         .setup(move |app| {
             // 配置目录默认位于系统的应用数据目录；设置 MONI_NOTES_CONFIG_DIR 时使用指定目录，让验收运行与真实用户数据相互隔离
             let config_dir = match std::env::var_os("MONI_NOTES_CONFIG_DIR") {
@@ -1118,6 +1236,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_native_info,
+            mobile_workspace_home,
+            mobile_import_target,
+            mobile_prepare_import,
+            mobile_complete_import,
+            mobile_export_snapshot,
             session_boot,
             session_list,
             session_retry_boot,

@@ -173,7 +173,7 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
       aria-label="笔记信息"
       initial={motionInitial(motionDisabled, { x: 18 })}
       animate={{ x: 0 }}
-      exit={{ opacity: 0, x: 12 }}
+      exit={{ x: 12 }}
     >
       <div className="right-panel-header">
         <strong>笔记信息</strong>
@@ -182,31 +182,33 @@ export function RightPanel({ note, vault, lowPowerMode, tab, onTabChange, onReve
       <div className="right-panel-tabs">
         <div className="right-panel-tablist" role="tablist" aria-label="笔记信息分类">
           {tabItems.map((item, index) => (
-            <div
-              key={item.key}
-              id={`${tabPrefix}-tab-${item.key}`}
-              className={`right-panel-tab${activeTab.key === item.key ? ' is-active' : ''}`}
-              role="tab"
-              aria-selected={activeTab.key === item.key}
-              aria-controls={`${tabPrefix}-panel-${item.key}`}
-              tabIndex={activeTab.key === item.key ? 0 : -1}
-              onClick={() => onTabChange(item.key)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                  event.preventDefault();
-                  onTabChange(item.key);
-                }
-                if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                  event.preventDefault();
-                  const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabItems.length) % tabItems.length;
-                  onTabChange(tabItems[nextIndex].key);
-                  const target = event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined;
-                  target?.focus();
-                }
-              }}
-            >
-              {item.icon}<span>{item.label}</span><span className="right-panel-count">{item.count}</span>
-            </div>
+            <Tooltip key={item.key} title={`${item.label} ${item.count}`} placement="bottom">
+              <div
+                id={`${tabPrefix}-tab-${item.key}`}
+                className={`right-panel-tab${activeTab.key === item.key ? ' is-active' : ''}`}
+                role="tab"
+                aria-label={`${item.label} ${item.count}`}
+                aria-selected={activeTab.key === item.key}
+                aria-controls={`${tabPrefix}-panel-${item.key}`}
+                tabIndex={activeTab.key === item.key ? 0 : -1}
+                onClick={() => onTabChange(item.key)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onTabChange(item.key);
+                  }
+                  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+                    event.preventDefault();
+                    const nextIndex = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabItems.length) % tabItems.length;
+                    onTabChange(tabItems[nextIndex].key);
+                    const target = event.currentTarget.parentElement?.children[nextIndex] as HTMLElement | undefined;
+                    target?.focus();
+                  }
+                }}
+              >
+                {item.icon}
+              </div>
+            </Tooltip>
           ))}
         </div>
         <AnimatePresence mode="wait" initial={false}>

@@ -10,8 +10,16 @@ let registryVersion = 0;
 let appliedThemeId: string | null = null;
 let appliedStyle: HTMLStyleElement | null = null;
 
-function resolveTokens(theme: ValidatedTheme, mode: ThemeMode): ThemeTokens {
-  return { ...coreThemeTokens[mode], ...theme.tokens[mode] };
+const lowPowerTokens: ThemeTokens = {
+  '--moni-panel-backdrop': 'none',
+  '--moni-header-backdrop': 'none',
+  '--moni-glass-backdrop': 'none',
+  '--moni-glass-backdrop-control': 'none',
+  '--moni-glass-rim-backdrop': 'none',
+};
+
+function resolveTokens(theme: ValidatedTheme, mode: ThemeMode, lowPower: boolean): ThemeTokens {
+  return { ...coreThemeTokens[mode], ...theme.tokens[mode], ...(lowPower ? lowPowerTokens : {}) };
 }
 
 /**
@@ -61,16 +69,16 @@ export function listThemes() {
   return [...plugins.values()];
 }
 
-export function resolveThemeTokens(themeId: string, mode: ThemeMode) {
+export function resolveThemeTokens(themeId: string, mode: ThemeMode, lowPower = document.documentElement.dataset.lowPower === 'on') {
   const theme = plugins.get(themeId);
   if (!theme) throw new Error(`主题尚未注册：${themeId}`);
-  return resolveTokens(theme, mode);
+  return resolveTokens(theme, mode, lowPower);
 }
 
-export function applyTheme(themeId: string, mode: ThemeMode) {
+export function applyTheme(themeId: string, mode: ThemeMode, lowPower = document.documentElement.dataset.lowPower === 'on') {
   const theme = plugins.get(themeId);
   if (!theme) throw new Error(`主题尚未注册：${themeId}`);
-  const tokens = resolveTokens(theme, mode);
+  const tokens = resolveTokens(theme, mode, lowPower);
   const root = document.documentElement;
   const nextTokens = new Set(Object.keys(tokens));
   appliedTokens.forEach((name) => {

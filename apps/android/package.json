@@ -1,0 +1,10 @@
+{
+  "name": "@moni-notes/android",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "init": "node ../../scripts/platform.mjs android init",
+    "dev": "node ../../scripts/platform.mjs android dev",
+    "build": "node ../../scripts/platform.mjs android build"
+  }
+}

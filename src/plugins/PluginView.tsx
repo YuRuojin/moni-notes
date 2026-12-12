@@ -5,7 +5,7 @@ import { pluginHost } from './host';
 import './PluginView.css';
 
 export function PluginView({ pluginId, viewId, title }: { pluginId: string; viewId: string; title: string }) {
-  const { settings, dark } = useApp();
+  const { settings, dark, accent } = useApp();
   const frameRef = useRef<HTMLIFrameElement>(null);
   const state = useSyncExternalStore(
     (listener) => pluginHost.subscribeView(pluginId, viewId, listener),
@@ -16,7 +16,7 @@ export function PluginView({ pluginId, viewId, title }: { pluginId: string; view
     const frame = frameRef.current;
     if (!frame) return;
     const render = () => {
-      const tokens = resolveThemeTokens(settings.appearance.accent, dark ? 'dark' : 'light');
+      const tokens = resolveThemeTokens(accent, dark ? 'dark' : 'light', settings.appearance.lowPowerMode);
       frame.contentWindow?.postMessage({ kind: 'render', viewId, root: state?.root ?? null, tokens }, '*');
     };
     const receive = (event: MessageEvent) => {
@@ -33,7 +33,7 @@ export function PluginView({ pluginId, viewId, title }: { pluginId: string; view
       frame.removeEventListener('load', render);
       window.removeEventListener('message', receive);
     };
-  }, [pluginId, viewId, state, settings.appearance.accent, dark]);
+  }, [pluginId, viewId, state, accent, dark, settings.appearance.lowPowerMode]);
 
   return (
     <section className="plugin-view" aria-label={title} data-plugin-id={pluginId} data-plugin-view={viewId}>

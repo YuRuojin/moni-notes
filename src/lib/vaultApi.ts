@@ -72,6 +72,11 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
 
 export const vaultApi = {
   nativeInfo: () => call<NativeInfo>('get_native_info'),
+  mobileWorkspaceHome: () => call<string>('mobile_workspace_home'),
+  mobileImportTarget: () => call<string>('mobile_import_target'),
+  mobilePrepareImport: (vaultId: string) => call<void>('mobile_prepare_import', { vaultId }),
+  mobileCompleteImport: (vaultId: string) => call<void>('mobile_complete_import', { vaultId }),
+  mobileExportSnapshot: (vaultId: string) => call<string>('mobile_export_snapshot', { vaultId }),
   startupStage: (stage: BootStage, detail?: Record<string, unknown>) => call<void>('startup_stage', { stage, atMs: Date.now(), origin: 'webview', detail: detail ?? null }),
   sessionBoot: (requestedVault: string | null) => call<BootSnapshot>('session_boot', { requestedVault }),
   sessionList: () => call<DeviceSession>('session_list'),

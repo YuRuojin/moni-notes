@@ -8,6 +8,7 @@ export interface MoniBootConfig {
   motion: 'system' | 'full' | 'reduced';
   lowPower: boolean;
   build: 'dev' | 'release';
+  platform: string;
 }
 
 export type BootStage =

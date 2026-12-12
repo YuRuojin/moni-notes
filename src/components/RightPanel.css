@@ -58,6 +58,7 @@
 
 .right-panel-tab {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   gap: 5px;
@@ -91,11 +92,6 @@
   color: var(--moni-selected-text);
   font-weight: 800;
   animation: moni-tab-pop var(--moni-duration-base) var(--moni-ease-spring);
-}
-
-.right-panel-count {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .right-panel-content {
@@ -143,6 +139,7 @@
   padding-right: 10px;
   padding-left: 10px;
   overflow: hidden;
+  line-height: 1.5;
   text-align: left;
 }
 

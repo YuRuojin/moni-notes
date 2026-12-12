@@ -5,6 +5,7 @@ import { Button, Input, NoData } from 'animal-island-ui';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { openPath, openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { readImage as readNativeImage } from '@tauri-apps/plugin-clipboard-manager';
+import { getMetadata, readFile, showOpenFilePicker, showSaveFilePicker, writeFile } from '@vnidrop/tauri-plugin-fs';
 import dayjs from 'dayjs';
 import { FileText, Folder, Leaf, Loader2, PanelLeft, PanelRight, Plus, Search, Settings as SettingsIcon, Trash2, X, AlertTriangle } from 'lucide-react';
 import { AppTooltip as Tooltip } from '../components/AppTooltip';
@@ -20,6 +21,8 @@ import type { MarkdownEditorHandle } from '../editor/MarkdownEditor';
 import { markStage } from '../lib/boot';
 import { flushDocument, flushVaultDocuments, refreshDocumentFromNative, resumeVaultDocuments } from '../lib/documentStore';
 import { showNotice } from '../lib/notify';
+import { flushMobileExternal, importMobileExternalInto, scheduleMobileExternalFlush } from '../lib/mobileVaults';
+import { isMobilePlatform } from '../lib/platform';
 import { failureMessage, onSyncChanged, onVaultChange, onVaultError, onVaultScan, vaultApi } from '../lib/vaultApi';
 import {
   absolutePath,
@@ -37,7 +40,7 @@ import {
 import { useApp } from './AppContext';
 import { clipboardText, copyText, canRunCommonCommand, isCommonCommand, runCommonCommand } from './commonCommands';
 import { motionInitial, motionTransition } from './motion';
-import { DocumentTabs, type DocumentTab } from './DocumentTabs';
+import type { DocumentTab } from './DocumentTabs';
 import { Notifier } from './Notifier';
 import { SurfaceDialogs } from './SurfaceDialogs';
 import { syncBadge } from './SyncBadge';
@@ -122,6 +125,18 @@ class DocumentBoundary extends Component<{ children: ReactNode; onRetry: () => v
 }
 
 /** 为仓库中的全部节点建立位置索引，目录树、标签页与命令目标都从这里查找。 */
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
 function indexLocations(vault: Vault) {
   const index = new Map<string, NodeLocation>();
   function visit(nodes: TreeNode[], parent: NodeLocation['parent'], path: string[]) {
@@ -163,6 +178,11 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   const [switching, setSwitching] = useState(false);
   const [revealToken, setRevealToken] = useState(0);
   const [legacyHint, setLegacyHint] = useState(() => legacyAvailable && localStorage.getItem(LEGACY_HINT_KEY) !== 'dismissed');
+  const rightCompact = useMediaQuery('(max-width: 1180px)');
+  const quickCompact = useMediaQuery('(max-width: 960px)');
+  const leftDrawer = useMediaQuery('(max-width: 900px)');
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   // 每次重试都创建新的延迟加载组件，失败的模块加载不会被缓存
   const [editorRetry, setEditorRetry] = useState(0);
   const DocumentView = useMemo(() => lazy(() => import('../components/WorkspaceDocument').then((module) => ({ default: module.WorkspaceDocument }))), [editorRetry]);
@@ -214,6 +234,11 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
 
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
+  useEffect(() => {
+    if (!rightCompact) setRightDrawerOpen(false);
+    if (!leftDrawer) setLeftDrawerOpen(false);
+  }, [rightCompact, leftDrawer]);
+
   // 标签页与打开的文档跟随目录变化：节点被删除后对应标签页随之关闭
   useEffect(() => {
     const stale = uiRef.current.openTabs.filter((id) => !locations.has(id));
@@ -229,21 +254,25 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   // 仓库类型以最近记录为准：保存团队同步设置后记录会变化
   useEffect(() => {
     const record = session.recentVaults.find((item) => item.id === vaultId);
-    if (record && record.vaultType !== vaultRef.current.vaultType) {
-      setVault((current) => ({ ...current, vaultType: record.vaultType }));
+    if (record && record.type !== vaultRef.current.type) {
+      setVault((current) => ({ ...current, type: record.type }));
     }
   }, [session.recentVaults, vaultId]);
 
   useEffect(() => {
-    // 同一个仓库重新在当前窗口显示时，恢复它的文档会话
-    resumeVaultDocuments(vaultId);
     // 目录来自持久化快照，挂载后即可浏览；全量校验在后台执行
     markStage('directory-browsable', { vaultId, nodes: vault.nodes.length, tabs: ui.openTabs.length });
     if (!ui.openDocumentId) markStage('document-editable', { vaultId, skipped: '没有打开的文档' });
     ready();
     const startupScan = !startupScanTaken;
     startupScanTaken = true;
-    void vaultApi.startScan(vaultId, startupScan).catch((error: unknown) => showNotice(`后台扫描无法启动：${failureMessage(error)}`, 'error'));
+    // 移动端先同步外部目录，再恢复文档会话与后台校验
+    void importMobileExternalInto(vaultId)
+      .then(() => {
+        resumeVaultDocuments(vaultId);
+        return vaultApi.startScan(vaultId, startupScan);
+      })
+      .catch((error: unknown) => showNotice(`后台扫描无法启动：${failureMessage(error)}`, 'error'));
   }, []);
 
   const actions = useVaultActions({
@@ -263,6 +292,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       // 仓库的资源释放之后不再跟随目录变化，这个界面即将被目标仓库替换
       if (!alive || event.vaultId !== vaultId || releasedRef.current) return;
       setVault((current) => applyVaultEvent(current, event));
+      scheduleMobileExternalFlush(vaultId);
       const openId = uiRef.current.openDocumentId;
       for (const change of event.changes) {
         if (change.node?.id === openId && change.node.kind === 'note') {
@@ -345,7 +375,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     };
   }, [query, vault.nodes]);
 
-  const selectNode = useCallback((nodeId: string) => {
+  const selectNode = useCallback((nodeId: string, closeDrawer = true) => {
     const current = vaultRef.current;
     const location = getNodeLocation(current, nodeId);
     if (!location) throw new Error('找不到目标文件。');
@@ -357,7 +387,8 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       openTabs: location.node.kind === 'note' && !state.openTabs.includes(nodeId) ? [...state.openTabs, nodeId] : state.openTabs,
       expandedIds: [...new Set([...state.expandedIds, ...ancestors])],
     }));
-  }, []);
+    if (leftDrawer && closeDrawer) setLeftDrawerOpen(false);
+  }, [leftDrawer]);
 
   function activateRow(nodeId: string) {
     setUi((current) => ({ ...current, selectedId: nodeId }));
@@ -512,8 +543,9 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   }
 
   function revealInTree(noteId: string) {
-    setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }));
-    selectNode(noteId);
+    setUi((current) => ({ ...current, sidebarVisible: leftDrawer ? current.sidebarVisible : true, searchQuery: '', view: 'tree' }));
+    if (leftDrawer) setLeftDrawerOpen(true);
+    selectNode(noteId, false);
     setRevealToken((value) => value + 1);
   }
 
@@ -528,6 +560,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   async function returnToLauncher() {
     try {
       await release();
+      await flushMobileExternal(vaultId);
       await vaultApi.closeVault(vaultId);
     } catch (error) {
       if (releasedRef.current) await reactivate();
@@ -551,6 +584,16 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     return result.treeRevision;
   }
 
+  async function openAsset(asset: TreeNode) {
+    const source = absolutePath(vault, asset);
+    if (!isMobilePlatform()) {
+      await openPath(source);
+      return;
+    }
+    const target = await showSaveFilePicker(asset.name, asset.kind === 'asset' ? asset.mediaType : null);
+    if (target) await writeFile(target, await readFile(source));
+  }
+
   async function pasteFiles(files: File[]) {
     try {
       let treeRevision = vault.treeRevision;
@@ -563,6 +606,16 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
   }
 
   async function pasteClipboardImage() {
+    if (isMobilePlatform()) {
+      const files = await showOpenFilePicker({ multiple: true, mimeTypes: ['image/*'] });
+      for (const file of files) {
+        if (typeof file === 'string') throw new Error('移动端图片选择器必须返回 URI。');
+        const metadata = await getMetadata(file);
+        if (!('type' in metadata) || metadata.type !== 'File') throw new Error('图片选择器返回了目录。');
+        await importAssetData(metadata.name, new Uint8Array(await readFile(file)));
+      }
+      return;
+    }
     const image = await readNativeImage();
     const [rgba, size] = await Promise.all([image.rgba(), image.size()]);
     const canvas = document.createElement('canvas');
@@ -629,7 +682,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         case 'search.focus':
           return focusSearch();
         case 'sidebar.files.toggle':
-          setUi((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }));
+          toggleLeftPanel();
           return;
         case 'tab.close':
           if (ui.openDocumentId) closeTab(ui.openDocumentId);
@@ -680,7 +733,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         if (context.linkKind === 'asset') {
           const asset = selectedNote ? resolveAsset(vault, selectedNote, context.linkTarget ?? '') : null;
           if (!asset) throw new Error('附件目标不存在。');
-          return openPath(absolutePath(vault, asset));
+          return openAsset(asset);
         }
         await openUrl(context.linkTarget ?? '');
         return;
@@ -694,7 +747,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       }
       const location = targetLocation(context);
       if (id === 'node.open' && location) {
-        if (location.node.kind === 'asset') return openPath(absolutePath(vault, location.node));
+        if (location.node.kind === 'asset') return openAsset(location.node);
         return selectNode(location.node.id);
       }
       if (id === 'node.rename' && location) return openDialog('rename', location.node.id);
@@ -723,12 +776,13 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         const current = ui.selectedId ? getNodeLocation(vault, ui.selectedId) : null;
         if (!current) throw new Error('当前目录目标不存在。');
         if (current.node.kind === 'folder') return toggleExpanded(current.node.id);
-        if (current.node.kind === 'asset') return openPath(absolutePath(vault, current.node));
+        if (current.node.kind === 'asset') return openAsset(current.node);
         return selectNode(current.node.id);
       }
       throw new Error(`命令缺少可执行目标：${id}`);
     },
     canExecute(id: CommandId, context: CommandContext): boolean {
+      if ((id === 'workspace.openNewWindow' || id === 'vault.reveal' || id === 'node.reveal') && isMobilePlatform()) return false;
       if (isCommonCommand(id)) return canRunCommonCommand(id, context);
       const record = recordOf(context.vaultId);
       const available = record?.availability === 'available';
@@ -760,6 +814,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       return ['node.open', 'node.rename', 'node.duplicate', 'node.delete', 'node.move', 'node.copyPath', 'node.reveal'].includes(id) && Boolean(location);
     },
     isVisible(id: CommandId, context: CommandContext): boolean {
+      if ((id === 'workspace.openNewWindow' || id === 'vault.reveal' || id === 'node.reveal') && isMobilePlatform()) return false;
       const record = recordOf(context.vaultId);
       if (id === 'vault.copy') return Boolean(record && record.id !== vaultId && record.availability === 'available');
       if (id === 'vault.relocate') return record?.availability === 'missing';
@@ -790,16 +845,32 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
     void commandBus.execute(command, { scope: 'tree', vaultId, nodeId });
   }
 
+  function toggleLeftPanel() {
+    if (leftDrawer) {
+      setLeftDrawerOpen((current) => !current);
+      return;
+    }
+    setUi((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }));
+  }
+
   function toggleRightPanel() {
+    if (rightCompact) {
+      setRightDrawerOpen((current) => !current);
+      return;
+    }
     updateSettings((current) => ({ ...current, appearance: { ...current.appearance, showRightPanel: !current.appearance.showRightPanel } }));
   }
 
   function focusSearch() {
-    setUi((current) => ({ ...current, sidebarVisible: true }));
-    requestAnimationFrame(() => document.getElementById('global-note-search')?.focus());
+    if (leftDrawer) setLeftDrawerOpen(true);
+    else setUi((current) => ({ ...current, sidebarVisible: true }));
+    requestAnimationFrame(() => document.getElementById(leftDrawer ? 'mobile-note-search' : 'global-note-search')?.focus());
   }
 
   const syncInfo = syncBadge(sync);
+  const leftVisible = leftDrawer ? leftDrawerOpen : ui.sidebarVisible;
+  const rightPanelVisible = rightCompact ? rightDrawerOpen : settings.appearance.showRightPanel;
+  const quickRailVisible = settings.appearance.showQuickRail && !quickCompact;
   const searchingView = ui.view === 'search' && query.trim().length > 0;
   const moveSource = dialog?.type === 'move' && dialog.nodeId ? getNodeLocation(vault, dialog.nodeId)?.node : null;
   const moveOptions = dialog?.type === 'move' ? [
@@ -808,8 +879,6 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
       .filter((folder) => folder.id !== moveSource?.id && !(moveSource?.kind === 'folder' && folder.path.startsWith(`${moveSource.path}/`)))
       .map((folder) => ({ key: folder.id, label: folder.path })),
   ] : [];
-  const peerViews = peers.filter((peer) => peer.documentId && peer.documentId === ui.openDocumentId);
-  const otherViews = peers.filter((peer) => !peer.documentId || peer.documentId !== ui.openDocumentId);
 
   return (
     <ContextMenuProvider settings={settings}>
@@ -820,14 +889,14 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
         <div className={`app-shell${switching ? ' is-switching' : ''}`}>
           <header className="topbar native-titlebar" data-tauri-drag-region="">
             <div className="topbar-leading">
-              <Tooltip title={ui.sidebarVisible ? '隐藏文件面板' : '显示文件面板'} placement="bottom">
+              <Tooltip title={leftVisible ? '隐藏文件面板' : '显示文件面板'} placement="bottom">
                 <Button
                   type="text"
                   className="topbar-icon-button"
                   icon={<PanelLeft size={20} />}
                   aria-label="显示或隐藏文件面板"
-                  aria-pressed={ui.sidebarVisible}
-                  onClick={() => setUi((current) => ({ ...current, sidebarVisible: !current.sidebarVisible }))}
+                  aria-pressed={leftVisible}
+                  onClick={toggleLeftPanel}
                 />
               </Tooltip>
               <VaultSwitcher
@@ -861,6 +930,7 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
               />
             </div>
             <div className="topbar-actions">
+              <Tooltip title="搜索当前仓库" placement="bottom"><Button type="text" size="small" className="mobile-search-button" icon={<Search size={20} />} aria-label="搜索当前仓库" onClick={focusSearch} /></Tooltip>
               <Tooltip title={`${syncInfo.label}，打开同步设置`} placement="bottom">
                 <button type="button" className={`sync-chip is-${syncInfo.tone}`} onClick={() => openSettings('sync')}>
                   <span className="sync-chip-dot" />
@@ -868,16 +938,35 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
                 </button>
               </Tooltip>
               <Tooltip title={`设置 ${primaryBinding(settings, 'settings.open')}`} placement="bottom"><Button type="text" size="small" icon={<SettingsIcon size={20} />} aria-label="设置" onClick={() => openSettings()} /></Tooltip>
-              <Tooltip title={settings.appearance.showRightPanel ? '收起笔记信息' : '显示笔记信息'} placement="bottom"><Button type="text" size="small" icon={<PanelRight size={20} />} aria-label="切换笔记信息栏" aria-pressed={settings.appearance.showRightPanel} onClick={toggleRightPanel} /></Tooltip>
+              <Tooltip title={rightPanelVisible ? '收起笔记信息' : '显示笔记信息'} placement="bottom"><Button type="text" size="small" icon={<PanelRight size={20} />} aria-label="切换笔记信息栏" aria-pressed={rightPanelVisible} onClick={toggleRightPanel} /></Tooltip>
             </div>
             <WindowControls />
           </header>
-          <div className={`workspace-layout${ui.sidebarVisible ? '' : ' sidebar-hidden'}`}>
-            {settings.appearance.showQuickRail ? <QuickRail onFiles={() => setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }))} onSearch={focusSearch} onTrash={openTrash} onSettings={() => openSettings()} /> : null}
+          <div className={`workspace-layout${leftVisible ? '' : ' sidebar-hidden'}`}>
+            {leftDrawer && leftVisible ? <button type="button" className="sidebar-drawer-backdrop" aria-label="关闭文件面板" onClick={() => setLeftDrawerOpen(false)} /> : null}
+            {quickRailVisible ? <QuickRail onFiles={() => {
+              if (leftDrawer) setLeftDrawerOpen(true);
+              else setUi((current) => ({ ...current, sidebarVisible: true, searchQuery: '', view: 'tree' }));
+            }} onSearch={focusSearch} onTrash={openTrash} onSettings={() => openSettings()} /> : null}
             <AnimatePresence initial={false}>
-              {ui.sidebarVisible ? (
-                <motion.div key="file-panel" className="left-sidebar-frame" initial={motionInitial(motionDisabled, { width: 0, marginRight: 0 })} animate={{ width: 280, marginRight: 14 }} exit={{ width: 0, marginRight: 0, opacity: 0 }} transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}>
-                  <motion.aside className="workspace-sidebar" data-slot="panel" data-panel="sidebar" initial={{ x: -18 }} animate={{ x: 0 }} exit={{ opacity: 0, x: -12 }}>
+              {leftVisible ? (
+                <motion.div key="file-panel" className="left-sidebar-frame" initial={motionInitial(motionDisabled, { width: 0, marginRight: 0 })} animate={{ width: 280, marginRight: 14 }} exit={{ width: 0, marginRight: 0 }} transition={motionTransition(motionDisabled, { type: 'spring', duration: 0.42, bounce: 0.22 })}>
+                  <motion.aside className="workspace-sidebar" data-slot="panel" data-panel="sidebar" initial={motionInitial(motionDisabled, { x: -18 })} animate={{ x: 0 }} exit={{ x: -12 }}>
+                    <div className="mobile-sidebar-search">
+                      <Input
+                        id="mobile-note-search"
+                        value={query}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          setUi((current) => ({ ...current, searchQuery: value, view: value.trim() ? 'search' : 'tree' }));
+                        }}
+                        onClear={() => setUi((current) => ({ ...current, searchQuery: '', view: 'tree' }))}
+                        prefix={<Search size={16} />}
+                        placeholder="搜索笔记、路径与正文"
+                        allowClear
+                        aria-label="搜索当前仓库的笔记"
+                      />
+                    </div>
                     {searchingView ? (
                       <SearchResults vaultId={vaultId} query={query.trim()} results={searchResults} total={searchTotal} searching={searching} onSelect={selectNode} />
                     ) : (
@@ -935,25 +1024,6 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
               ) : null}
             </AnimatePresence>
             <div className="document-column">
-              {tabs.length || peers.length ? (
-                <div className="document-tabs-bar">
-                  <DocumentTabs vaultId={vaultId} tabs={tabs} activeId={ui.openDocumentId} onSelect={selectNode} onClose={closeTab} />
-                  {peers.length ? (
-                    <div className="document-presence" aria-label="正在查看这个仓库的其他参与者">
-                      {peerViews.map((peer) => (
-                        <Tooltip key={peer.clientId} title={`${peer.name} 正在查看这篇笔记`}>
-                          <span className="presence-avatar is-here" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
-                        </Tooltip>
-                      ))}
-                      {otherViews.map((peer) => (
-                        <Tooltip key={peer.clientId} title={`${peer.name} 正在查看仓库中的其他笔记`}>
-                          <span className="presence-avatar" style={{ background: peer.color }}>{peer.name.slice(0, 1)}</span>
-                        </Tooltip>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
               <div className="document-stage" inert={switching}>
                 <AnimatePresence mode="wait" initial={false}>
                   {selectedNote && openLocation ? (
@@ -965,14 +1035,27 @@ function VaultSurface({ initial }: { initial: ActiveVault }) {
                             vault={vault}
                             path={openLocation.path}
                             settings={settings}
+                            rightPanelVisible={rightPanelVisible}
+                            rightDrawer={rightCompact}
+                            tabs={tabs}
+                            peers={peers}
                             infoTab={ui.infoTab}
                             onInfoTabChange={(tab: InfoTab) => setUi((current) => ({ ...current, infoTab: tab }))}
+                            onSelectTab={selectNode}
+                            onCloseTab={closeTab}
                             onWikiLink={openWikiLink}
                             onOpenNote={selectNode}
                             onToggleRightPanel={toggleRightPanel}
                             onReady={() => markStage('document-editable', { vaultId, documentId: selectedNote.id })}
                             editorRef={editorRef}
                             onPasteFiles={pasteFiles}
+                            onImportImages={async () => {
+                              try {
+                                await pasteClipboardImage();
+                              } catch (error) {
+                                showNotice(failureMessage(error), 'error');
+                              }
+                            }}
                           />
                         </Suspense>
                       </DocumentBoundary>

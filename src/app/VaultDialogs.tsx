@@ -5,6 +5,12 @@ import { Copy, ExternalLink, FolderOpen, Leaf, Loader2, MapPin, Users, X } from 
 import { AppDialog } from '../components/AppDialog';
 import { showNotice } from '../lib/notify';
 import { failureMessage, vaultApi } from '../lib/vaultApi';
+import { showOpenDirPicker, type PickedDirectory } from '@vnidrop/tauri-plugin-fs';
+import { persistPickerUriPermission } from '@vnidrop/tauri-plugin-fs/android';
+import { remove as removeLocalEntry } from '@tauri-apps/plugin-fs';
+import { flushMobileExternal, importMobileExternal, importMobileExternalInto, linkMobileExternal, mobileExternalLink } from '../lib/mobileVaults';
+import { currentPlatform, isMobilePlatform } from '../lib/platform';
+import { useApp } from './AppContext';
 import type { DeviceSession, OpenedVault, VaultAvailability, VaultInspection, VaultRecord } from '../types';
 
 export const availabilityText: Record<VaultAvailability, string> = {
@@ -30,8 +36,8 @@ function rememberVaultParent(parent: string) {
   localStorage.setItem(LAST_PARENT_KEY, parent);
 }
 
-export function vaultTypeIcon(record: Pick<VaultRecord, 'vaultType'>) {
-  return record.vaultType === 'team' ? <Users size={18} /> : <Leaf size={18} />;
+export function vaultTypeIcon(record: Pick<VaultRecord, 'type'>) {
+  return record.type === 'team' ? <Users size={18} /> : <Leaf size={18} />;
 }
 
 export function joinDisplayPath(parent: string, name: string) {
@@ -43,9 +49,18 @@ function parentOf(rootPath: string) {
   return rootPath.replace(/[\\/][^\\/]+$/, '');
 }
 
-async function pickDirectory(title: string) {
+async function pickDesktopDirectory(title: string) {
   const selected = await selectDirectory({ directory: true, multiple: false, title });
   return typeof selected === 'string' ? selected : null;
+}
+
+async function pickDirectory(title: string): Promise<PickedDirectory | null> {
+  if (isMobilePlatform()) {
+    const selected = await showOpenDirPicker();
+    if (selected && currentPlatform() === 'android' && typeof selected !== 'string' && 'documentTopTreeUri' in selected) await persistPickerUriPermission(selected);
+    return selected;
+  }
+  return pickDesktopDirectory(title);
 }
 
 function ParentPicker({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled?: boolean }) {
@@ -55,7 +70,7 @@ function ParentPicker({ value, onChange, disabled }: { value: string; onChange: 
       disabled={disabled}
       icon={<FolderOpen size={16} />}
       onClick={() => {
-        void pickDirectory('选择仓库所在的父目录')
+        void pickDesktopDirectory('选择仓库所在的父目录')
           .then((picked) => {
             if (picked) onChange(picked);
           })
@@ -82,8 +97,16 @@ export function CreateVaultDialog({ open, busy, error, onClose, onSubmit }: {
   useEffect(() => {
     if (!open) return;
     setName('');
-    setParent(lastVaultParent());
     setGuide(true);
+    if (!isMobilePlatform()) {
+      setParent(lastVaultParent());
+      return;
+    }
+    let current = true;
+    void vaultApi.mobileWorkspaceHome().then((home) => {
+      if (current) setParent(home);
+    }).catch((reason: unknown) => showNotice(failureMessage(reason), 'error'));
+    return () => { current = false; };
   }, [open]);
 
   return (
@@ -114,11 +137,17 @@ export function CreateVaultDialog({ open, busy, error, onClose, onSubmit }: {
           placeholder="例如：我的笔记"
           status={error ? 'error' : undefined}
         />
-        <label>位置</label>
-        <ParentPicker value={parent} onChange={setParent} disabled={busy} />
-        <p className="dialog-description">
-          {ready ? `将创建 ${joinDisplayPath(parent, name.trim())}。` : '选择一个父目录并填写名称，仓库会创建在父目录下面。'}
-        </p>
+        {isMobilePlatform() ? (
+          <p className="dialog-description">仓库将保存在应用私有工作区，可以通过系统目录选择器打开已有的外部仓库。</p>
+        ) : (
+          <>
+            <label>位置</label>
+            <ParentPicker value={parent} onChange={setParent} disabled={busy} />
+            <p className="dialog-description">
+              {ready ? `将创建 ${joinDisplayPath(parent, name.trim())}。` : '选择一个父目录并填写名称，仓库会创建在父目录下面。'}
+            </p>
+          </>
+        )}
         <div className="vault-field-row">
           <span className="vault-field-copy">
             <strong>创建新手指南</strong>
@@ -175,7 +204,15 @@ export function CopyVaultDialog({ source, busy, error, onClose, onSubmit }: {
   useEffect(() => {
     if (!source) return;
     setName(`${source.name} 副本`);
-    setParent(lastVaultParent());
+    if (!isMobilePlatform()) {
+      setParent(lastVaultParent());
+      return;
+    }
+    let current = true;
+    void vaultApi.mobileWorkspaceHome().then((home) => {
+      if (current) setParent(home);
+    }).catch((reason: unknown) => showNotice(failureMessage(reason), 'error'));
+    return () => { current = false; };
   }, [source]);
 
   const ready = Boolean(source && parent && name.trim());
@@ -207,11 +244,17 @@ export function CopyVaultDialog({ source, busy, error, onClose, onSubmit }: {
           placeholder="例如：我的笔记 副本"
           status={error ? 'error' : undefined}
         />
-        <label>位置</label>
-        <ParentPicker value={parent} onChange={setParent} disabled={busy} />
-        <p className="dialog-description">
-          {ready && source ? `将创建 ${joinDisplayPath(parent, name.trim())}。` : '选择副本所在的父目录。'}
-        </p>
+        {isMobilePlatform() ? (
+          <p className="dialog-description">副本将保存在应用私有工作区，并使用新的仓库与文档身份。</p>
+        ) : (
+          <>
+            <label>位置</label>
+            <ParentPicker value={parent} onChange={setParent} disabled={busy} />
+            <p className="dialog-description">
+              {ready && source ? `将创建 ${joinDisplayPath(parent, name.trim())}。` : '选择副本所在的父目录。'}
+            </p>
+          </>
+        )}
         {error ? <div className="dialog-error" role="alert">{error}</div> : null}
       </div>
     </AppDialog>
@@ -227,10 +270,11 @@ function ManageRow({ record, isOpen, onOpenInWindow, onRelocate, onCopy, onRemov
   onRemove: (record: VaultRecord) => void;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const mobile = isMobilePlatform();
   const available = record.availability === 'available';
   return (
     <div className="manage-row">
-      <span className={`manage-icon is-${record.vaultType}`}>{vaultTypeIcon(record)}</span>
+      <span className={`manage-icon is-${record.type}`}>{vaultTypeIcon(record)}</span>
       <div className="manage-copy">
         <strong>
           {record.name}
@@ -240,7 +284,7 @@ function ManageRow({ record, isOpen, onOpenInWindow, onRelocate, onCopy, onRemov
         {available ? null : <span className="manage-issue">{availabilityLabel(record)}</span>}
       </div>
       <div className="manage-actions">
-        {available ? <Button size="small" icon={<ExternalLink size={16} />} onClick={() => onOpenInWindow(record)}>在新窗口打开</Button> : null}
+        {available && !mobile ? <Button size="small" icon={<ExternalLink size={16} />} onClick={() => onOpenInWindow(record)}>在新窗口打开</Button> : null}
         {record.availability === 'missing' ? <Button size="small" icon={<MapPin size={16} />} onClick={() => onRelocate(record)}>重新定位</Button> : null}
         {available ? <Button size="small" icon={<Copy size={16} />} onClick={() => onCopy(record)}>复制</Button> : null}
         {confirming ? (
@@ -322,6 +366,10 @@ export interface VaultActions {
 export function useVaultActions(options: VaultActionsOptions): VaultActions {
   const callbacks = useRef(options);
   callbacks.current = options;
+  const { active } = useApp();
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const pendingExternal = useRef<Exclude<PickedDirectory, string> | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingFolder, setPendingFolder] = useState<VaultInspection | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
@@ -339,6 +387,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   async function handoff(precheck: () => Promise<unknown>, open: () => Promise<void>) {
     await precheck();
     await callbacks.current.beforeOpen?.();
+    if (activeRef.current) await flushMobileExternal(activeRef.current.vault.id);
     try {
       await open();
     } catch (error) {
@@ -348,7 +397,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   }
 
   const openLocal = useCallback(async () => {
-    let picked: string | null;
+    let picked: PickedDirectory | null;
     try {
       picked = await pickDirectory('选择笔记所在的文件夹');
     } catch (error) {
@@ -356,18 +405,23 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
       return;
     }
     if (!picked) return;
+    const external = typeof picked === 'string' ? null : picked;
+    let target: string;
     let inspection: VaultInspection;
     try {
-      inspection = await vaultApi.inspectVault(picked);
+      target = typeof picked === 'string' ? picked : await importMobileExternal(picked);
+      inspection = await vaultApi.inspectVault(target);
     } catch (error) {
       report(error);
       return;
     }
     if (inspection.state === 'invalid') {
+      pendingExternal.current = null;
       showNotice(inspection.message ?? '仓库元数据无效。', 'error');
       return;
     }
     if (inspection.state === 'new') {
+      pendingExternal.current = external;
       setDialogError('');
       setPendingFolder(inspection);
       return;
@@ -375,9 +429,18 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
     try {
       const vaultId = inspection.vaultId;
       if (inspection.state !== 'valid' || !vaultId) throw new Error(inspection.message ?? '仓库元数据无效。');
+      const existing = external ? mobileExternalLink(vaultId) : null;
+      if (existing) {
+        await removeLocalEntry(target, { recursive: true });
+        target = existing.localPath;
+        inspection = await vaultApi.inspectVault(target);
+        if (inspection.state !== 'valid' || inspection.vaultId !== vaultId) throw new Error(inspection.message ?? '已关联的私有仓库无法使用。');
+      }
       // 目录的重复与嵌套检查在选择目录时已经完成；打开时由核心再次检查身份并登记最近记录
       await handoff(() => Promise.resolve(), async () => {
+        await importMobileExternalInto(vaultId);
         const opened = await vaultApi.openVault(inspection.rootPath, null, false);
+        if (external) linkMobileExternal(opened.active.vault.id, opened.active.vault.rootPath, external);
         rememberParentOf(inspection.rootPath);
         callbacks.current.onOpened(opened);
       });
@@ -390,6 +453,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   const openRecord = useCallback(async (record: VaultRecord) => {
     try {
       await handoff(() => vaultApi.precheckVault(record.id), async () => {
+        await importMobileExternalInto(record.id);
         const active = await vaultApi.switchVault(record.id);
         callbacks.current.onOpened({ active, fresh: false });
       });
@@ -408,6 +472,8 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
       // 文件夹的重复与嵌套检查在选择目录时已经完成，这里只等待当前仓库保存并释放
       await handoff(() => Promise.resolve(), async () => {
         const opened = await vaultApi.openVault(folder.rootPath, 'personal', true);
+        if (pendingExternal.current) linkMobileExternal(opened.active.vault.id, opened.active.vault.rootPath, pendingExternal.current, true);
+        pendingExternal.current = null;
         setPendingFolder(null);
         rememberParentOf(folder.rootPath);
         callbacks.current.onOpened(opened);
@@ -455,7 +521,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   };
 
   const relocate = async (record: VaultRecord) => {
-    let picked: string | null;
+    let picked: PickedDirectory | null;
     try {
       picked = await pickDirectory(`选择「${record.name}」移动后的仓库根目录`);
     } catch (error) {
@@ -463,7 +529,14 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
       return;
     }
     if (!picked) return;
-    const target = picked;
+    const external = typeof picked === 'string' ? null : picked;
+    let target: string;
+    try {
+      target = typeof picked === 'string' ? picked : await importMobileExternal(picked);
+    } catch (error) {
+      report(error);
+      return;
+    }
     try {
       await handoff(async () => {
         const inspection = await vaultApi.inspectVault(target);
@@ -474,6 +547,7 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
         }
       }, async () => {
         const active = await vaultApi.relocateVault(record.id, target);
+        if (external) linkMobileExternal(active.vault.id, active.vault.rootPath, external);
         showNotice(`「${record.name}」已经指向新的位置。`);
         callbacks.current.onOpened({ active, fresh: false });
       });
@@ -494,6 +568,10 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   };
 
   const openInNewWindow = async (vaultId: string | null): Promise<void> => {
+    if (isMobilePlatform()) {
+      showNotice('移动端使用单窗口工作区。', 'error');
+      return;
+    }
     try {
       await vaultApi.openWindow(vaultId);
     } catch (error) {
@@ -504,7 +582,10 @@ export function useVaultActions(options: VaultActionsOptions): VaultActions {
   const dialogs = (session: DeviceSession) => (
     <>
       <CreateVaultDialog open={createOpen} busy={busy} error={dialogError} onClose={() => setCreateOpen(false)} onSubmit={createVault} />
-      <ConfirmInitializeDialog inspection={pendingFolder} busy={busy} error={dialogError} onClose={() => setPendingFolder(null)} onConfirm={confirmInitialize} />
+      <ConfirmInitializeDialog inspection={pendingFolder} busy={busy} error={dialogError} onClose={() => {
+        pendingExternal.current = null;
+        setPendingFolder(null);
+      }} onConfirm={confirmInitialize} />
       <CopyVaultDialog source={copyTarget} busy={busy} error={dialogError} onClose={() => setCopyTarget(null)} onSubmit={copyVault} />
       <ManageVaultsDialog
         open={manageOpen}

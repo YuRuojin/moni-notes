@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "mcp",
-    "theme-sdk"
+    "theme-sdk",
+    "apps/*"
   ],
   "scripts": {
     "dev": "npm run build:theme-sdk && vite --host 0.0.0.0",
@@ -17,6 +18,19 @@
     "tauri": "tauri",
     "dev:desktop": "npm run build:theme-sdk && node scripts/desktop.mjs dev",
     "build:desktop": "node scripts/desktop.mjs build",
+    "dev:windows": "npm run dev --workspace @moni-notes/windows",
+    "build:windows": "npm run build --workspace @moni-notes/windows",
+    "dev:linux": "npm run dev --workspace @moni-notes/linux",
+    "build:linux": "npm run build --workspace @moni-notes/linux",
+    "init:android": "npm run init --workspace @moni-notes/android",
+    "dev:android": "npm run dev --workspace @moni-notes/android",
+    "build:android": "npm run build --workspace @moni-notes/android",
+    "init:ios": "npm run init --workspace @moni-notes/ios",
+    "dev:ios": "npm run dev --workspace @moni-notes/ios",
+    "build:ios": "npm run build --workspace @moni-notes/ios",
+    "check:harmonyos": "npm run check --workspace @moni-notes/harmonyos",
+    "dev:harmonyos": "npm run dev --workspace @moni-notes/harmonyos",
+    "build:harmonyos": "npm run build --workspace @moni-notes/harmonyos",
     "test:desktop": "node scripts/desktop-e2e.mjs"
   },
   "dependencies": {
@@ -37,7 +51,9 @@
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
+    "@tauri-apps/plugin-fs": "^2.8.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
+    "@vnidrop/tauri-plugin-fs": "^1.0.0-rc.2",
     "animal-island-ui": "^4.1.0",
     "classnames": "^2.5.1",
     "dayjs": "^1.11.19",

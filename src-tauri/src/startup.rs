@@ -46,10 +46,24 @@ impl BootPreferences {
     }
 
     pub fn background(&self) -> tauri::window::Color {
-        let entry = THEME_BACKGROUNDS.iter().find(|entry| entry.0 == self.accent);
+        let entry = THEME_BACKGROUNDS
+            .iter()
+            .find(|entry| entry.0 == self.accent);
         let value = match entry {
-            Some((_, light, dark)) => if self.dark() { *dark } else { *light },
-            None => if self.dark() { SHELL_BACKGROUND_DARK } else { SHELL_BACKGROUND_LIGHT },
+            Some((_, light, dark)) => {
+                if self.dark() {
+                    *dark
+                } else {
+                    *light
+                }
+            }
+            None => {
+                if self.dark() {
+                    SHELL_BACKGROUND_DARK
+                } else {
+                    SHELL_BACKGROUND_LIGHT
+                }
+            }
         };
         parse_hex(value)
     }
@@ -143,6 +157,7 @@ pub fn create_window(
         "motion": preferences.motion,
         "lowPower": preferences.low_power,
         "build": if cfg!(debug_assertions) { "dev" } else { "release" },
+        "platform": std::env::consts::OS,
     });
     let script = format!(
         "window.__MONI_BOOT__ = {};",

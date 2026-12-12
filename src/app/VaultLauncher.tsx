@@ -10,6 +10,7 @@ import { WindowControls } from '../components/WindowControls';
 import type { CommandContext, CommandId } from '../commands/registry';
 import { failureMessage, onSyncChanged, vaultApi } from '../lib/vaultApi';
 import { showNotice } from '../lib/notify';
+import { isMobilePlatform } from '../lib/platform';
 import { ContextMenuProvider } from '../components/ContextMenu';
 import { useApp } from './AppContext';
 import { canRunCommonCommand, isCommonCommand, runCommonCommand } from './commonCommands';
@@ -57,6 +58,7 @@ export default function VaultLauncher() {
   const [syncStates, setSyncStates] = useState<Record<string, SyncState>>({});
   const [version, setVersion] = useState('');
   const [dismissed, setDismissed] = useState<LauncherNotice | null>(null);
+  const mobile = isMobilePlatform();
 
   const actions = useVaultActions({
     onOpened: (opened) => adopt(opened.active),
@@ -145,6 +147,7 @@ export default function VaultLauncher() {
       }
     },
     canExecute(id: CommandId, context: CommandContext): boolean {
+      if (mobile && (id === 'workspace.openNewWindow' || id === 'vault.reveal')) return false;
       if (isCommonCommand(id)) return canRunCommonCommand(id, context);
       const record = recordOf(context.vaultId);
       const available = record?.availability === 'available';
@@ -156,7 +159,7 @@ export default function VaultLauncher() {
         case 'vault.settings':
           return true;
         case 'workspace.openNewWindow':
-          return !context.vaultId || available;
+          return !mobile && (!context.vaultId || available);
         case 'vault.open':
           return Boolean(record) && !openingId;
         case 'vault.reveal':
@@ -171,10 +174,11 @@ export default function VaultLauncher() {
       }
     },
     isVisible(id: CommandId, context: CommandContext): boolean {
+      if (mobile && (id === 'workspace.openNewWindow' || id === 'vault.reveal')) return false;
       const record = recordOf(context.vaultId);
       switch (id) {
         case 'workspace.openNewWindow':
-          return !context.vaultId || record?.availability === 'available';
+          return !mobile && (!context.vaultId || record?.availability === 'available');
         case 'vault.reveal':
         case 'vault.copy':
         case 'vault.open':
@@ -309,7 +313,7 @@ export default function VaultLauncher() {
                         }
                       }}
                     >
-                      <span className={`manage-icon is-${record.vaultType}`}>{vaultTypeIcon(record)}</span>
+                      <span className={`manage-icon is-${record.type}`}>{vaultTypeIcon(record)}</span>
                       <span className="manage-copy">
                         <strong>
                           {record.name}
@@ -325,7 +329,7 @@ export default function VaultLauncher() {
                       </span>
                       <span className="manage-actions">
                         {opening ? <span className="launcher-opening">正在打开</span> : null}
-                        {available ? (
+                        {available && !mobile ? (
                           <Tooltip title="在新窗口打开" placement="bottom">
                             <Button type="text" size="small" icon={<ExternalLink size={16} />} aria-label={`在新窗口打开 ${record.name}`} disabled={Boolean(openingId)} onClick={(event) => { event.stopPropagation(); void actions.openInNewWindow(record.id); }} />
                           </Tooltip>
@@ -344,7 +348,7 @@ export default function VaultLauncher() {
         <footer className="launcher-footer">
           <span>Moni Notes {version}</span>
           <span>按名称或路径筛选最近仓库，回车打开第一个结果</span>
-          <Button type="text" size="small" icon={<Plus size={16} />} onClick={() => void actions.openInNewWindow(null)}>新建窗口</Button>
+          {mobile ? null : <Button type="text" size="small" icon={<Plus size={16} />} onClick={() => void actions.openInNewWindow(null)}>新建窗口</Button>}
         </footer>
       </div>
     </ContextMenuProvider>

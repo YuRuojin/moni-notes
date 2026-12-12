@@ -2352,6 +2352,40 @@ pub fn close_all(state: &AppState) -> CoreResult<()> {
     Ok(())
 }
 
+pub fn prepare_external_import(state: &Arc<AppState>, vault_id: &str) -> CoreResult<()> {
+    let root = vault_root(state, vault_id)?;
+    let lock = state.vault_lock(vault_id)?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
+    stop_watcher(state, vault_id)?;
+    let database = database_path(&root);
+    for suffix in ["-wal", "-shm"] {
+        let mut path = database.clone().into_os_string();
+        path.push(suffix);
+        match fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
+}
+
+pub fn export_external_snapshot(
+    state: &Arc<AppState>,
+    vault_id: &str,
+    directory: &Path,
+) -> CoreResult<PathBuf> {
+    let root = vault_root(state, vault_id)?;
+    let lock = state.vault_lock(vault_id)?;
+    let _guard = lock.lock().map_err(|_| "仓库操作锁已失效。".to_string())?;
+    fs::create_dir_all(directory)?;
+    let target = directory.join(format!("{}.sqlite", uuid::Uuid::new_v4().simple()));
+    let database = connection(&root)?;
+    let quoted = target.to_string_lossy().replace('\'', "''");
+    database.execute(&format!("VACUUM INTO '{quoted}'"), [])?;
+    Ok(target)
+}
+
 pub fn set_team(state: &AppState, vault_id: &str) -> CoreResult<VaultRecord> {
     let session = state.session()?;
     let record = session
@@ -3306,4 +3340,54 @@ pub fn migrate_legacy_vault(
         })?;
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod external_storage_tests {
+    use super::*;
+
+    #[test]
+    fn external_snapshot_contains_committed_wal_changes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("项目根目录")
+            .join(".scratch")
+            .join(format!(
+                "external-snapshot-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+        fs::create_dir_all(&root).unwrap();
+        let state = Arc::new(AppState::new(root.join("config")).unwrap());
+        let active = create_vault(
+            &state,
+            "main",
+            &root,
+            "外部快照",
+            VaultType::Personal,
+            false,
+        )
+        .unwrap();
+        let vault_id = active.vault.id;
+        let database = connection(&root.join("外部快照")).unwrap();
+        database
+            .execute(
+                "INSERT INTO meta (key, value) VALUES ('snapshot-test', '已提交')",
+                [],
+            )
+            .unwrap();
+        drop(database);
+        let snapshot = export_external_snapshot(&state, &vault_id, &root.join("exports")).unwrap();
+        let copy = Connection::open(&snapshot).unwrap();
+        let value: String = copy
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'snapshot-test'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(value, "已提交");
+        drop(copy);
+        close_all(&state).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
 }

@@ -8,6 +8,7 @@ import {
   FileText,
   Heading2,
   Highlighter,
+  Image,
   Italic,
   Link2,
   List,
@@ -27,6 +28,7 @@ import { failureMessage } from '../lib/vaultApi';
 import type { NoteNode, Vault } from '../types';
 import type { AppSettings } from '../settings/model';
 import { primaryBinding } from '../commands/registry';
+import { isMobilePlatform } from '../lib/platform';
 
 interface EditorPaneProps {
   note: NoteNode;
@@ -36,6 +38,7 @@ interface EditorPaneProps {
   editorRef?: RefObject<MarkdownEditorHandle | null>;
   onWikiLink: (target: string) => void;
   onPasteFiles: (files: File[]) => Promise<void>;
+  onImportImages: () => Promise<void>;
   onReady: () => void;
 }
 
@@ -57,7 +60,7 @@ const blockTools: { command: EditorCommand; label: string; icon: React.ReactNode
   { command: 'codeBlock', label: '代码块', icon: <SquareCode size={18} /> },
 ];
 
-export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink, onPasteFiles, onReady }: EditorPaneProps) {
+export function EditorPane({ note, vault, path, settings, editorRef: providedEditorRef, onWikiLink, onPasteFiles, onImportImages, onReady }: EditorPaneProps) {
   const internalEditorRef = useRef<MarkdownEditorHandle>(null);
   const editorRef = providedEditorRef ?? internalEditorRef;
   const scrollbarRailRef = useRef<HTMLDivElement>(null);
@@ -145,6 +148,7 @@ export function EditorPane({ note, vault, path, settings, editorRef: providedEdi
               <Button type="text" size="small" icon={tool.icon} aria-label={tool.label} onClick={() => editorRef.current?.execute(tool.command)} />
             </Tooltip>
           ))}
+          {isMobilePlatform() ? <Tooltip title="导入图片"><Button type="text" size="small" icon={<Image size={18} />} aria-label="导入图片" onClick={() => void onImportImages()} /></Tooltip> : null}
         </div>
       </div>
       <div className="editor-page">

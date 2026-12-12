@@ -38,6 +38,8 @@ export interface AppContextValue {
   /** 当前是否应当关闭界面动效：设置要求减少动态效果，或跟随系统且系统要求减少。 */
   motionDisabled: boolean;
   dark: boolean;
+  /** 当前实际应用的主题；设置引用已经注销的主题时回退到内置默认主题。 */
+  accent: string;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

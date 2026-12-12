@@ -237,7 +237,7 @@ export function LegacyMigrationDialog() {
             return (
               <section className="migration-row" key={plan.vault.id} data-status={plan.status}>
                 <div className="migration-row-head">
-                  <span className={`manage-icon is-${plan.vault.type}`}>{vaultTypeIcon({ vaultType: plan.vault.type })}</span>
+                  <span className={`manage-icon is-${plan.vault.type}`}>{vaultTypeIcon({ type: plan.vault.type })}</span>
                   <div className="manage-copy">
                     <strong>{plan.vault.name}</strong>
                     <span>{plan.noteCount} 篇笔记</span>

@@ -1,0 +1,10 @@
+{
+  "name": "@moni-notes/ios",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "init": "node ../../scripts/platform.mjs ios init",
+    "dev": "node ../../scripts/platform.mjs ios dev",
+    "build": "node ../../scripts/platform.mjs ios build"
+  }
+}

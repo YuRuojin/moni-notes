@@ -1,10 +1,45 @@
 node_modules/
 dist/
 src-tauri/target/
-src-tauri/gen/schemas/
 .vite/
 .scratch/
 .tooling/
 *.local
 *.tsbuildinfo
 .DS_Store
+
+# Tauri 生成的 Android、iOS 工程与 gradle 缓存
+src-tauri/gen/
+
+# 本地技能包与命令行工具缓存
+.agents/skills/
+.deveco-cli/
+
+# 证书、密钥与签名材料
+*.p12
+*.pfx
+*.cer
+*.crt
+*.pem
+*.key
+*.jks
+*.keystore
+*.mobileprovision
+*.provisionprofile
+keystore.properties
+local.properties
+
+# 设计源文件只留在本地，仓库保存生成结果
+*.psd
+
+# 在仓库目录里打开笔记时产生的内部状态
+.moninote/
+.env
+.env.local
+
+apps/harmonyos/.hvigor/
+apps/harmonyos/.idea/
+apps/harmonyos/build/
+apps/harmonyos/oh_modules/
+apps/harmonyos/entry/build/
+apps/harmonyos/entry/oh_modules/

@@ -5,6 +5,7 @@ import { ChevronDown, ExternalLink, FolderOpen, ListChecks, MapPin, Plus, Search
 import dayjs from 'dayjs';
 import { showNotice } from '../lib/notify';
 import { failureMessage, vaultApi } from '../lib/vaultApi';
+import { isMobilePlatform } from '../lib/platform';
 import { useApp } from './AppContext';
 import { availabilityLabel, vaultTypeIcon } from './VaultDialogs';
 import type { VaultRecord } from '../types';
@@ -26,6 +27,7 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
   const { session, active } = useApp();
   const [filter, setFilter] = useState('');
   const currentId = active?.vault.id ?? null;
+  const mobile = isMobilePlatform();
 
   useEffect(() => {
     if (!open) setFilter('');
@@ -112,7 +114,7 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
                     }
                   }}
                 >
-                  <span className={`manage-icon is-${record.vaultType}`}>{vaultTypeIcon(record)}</span>
+                  <span className={`manage-icon is-${record.type}`}>{vaultTypeIcon(record)}</span>
                   <span className="manage-copy">
                     <strong>
                       {record.name}
@@ -124,7 +126,7 @@ export function VaultSwitcher({ open, onOpenChange, switching, onSwitch, onNewWi
                     </span>
                   </span>
                   <span className="manage-actions">
-                    {available && !isCurrent ? (
+                    {available && !isCurrent && !mobile ? (
                       <Button type="text" size="small" icon={<ExternalLink size={16} />} aria-label={`在新窗口打开 ${record.name}`} title="在新窗口打开" disabled={switching} onClick={(event) => { event.stopPropagation(); void onNewWindow(record.id); }} />
                     ) : null}
                     {record.availability === 'missing' ? (

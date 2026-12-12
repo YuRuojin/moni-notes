@@ -41,7 +41,7 @@ export type TreeNode = NoteNode | AssetNode | FolderNode;
 export interface Vault {
   id: string;
   name: string;
-  vaultType: VaultType;
+  type: VaultType;
   description: string;
   rootPath: string;
   availability: VaultAvailability;
@@ -53,7 +53,7 @@ export interface Vault {
 export interface VaultRecord {
   id: string;
   name: string;
-  vaultType: VaultType;
+  type: VaultType;
   rootPath: string;
   lastOpenedAt: string;
   availability: VaultAvailability;

@@ -1,0 +1,9 @@
+{
+  "name": "@moni-notes/windows",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "node ../../scripts/platform.mjs windows dev",
+    "build": "node ../../scripts/platform.mjs windows build"
+  }
+}

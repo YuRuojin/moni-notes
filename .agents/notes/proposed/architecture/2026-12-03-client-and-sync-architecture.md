@@ -8,7 +8,7 @@ Status: proposed
 
 ## Proposal
 
-采用 React、TypeScript、Vite 和 CodeMirror 6 构建共享编辑界面。Windows、Android、Linux 和 macOS 使用 Tauri 2；HarmonyOS 使用 ArkTS、ArkUI、ArkWeb 和 Rust C ABI。Rust 核心统一负责 Vault 文件、SQLite、附件、历史、同步和密钥相关的数据处理。
+采用 React、TypeScript、Vite 和 CodeMirror 6 构建共享编辑界面。Windows、Android、Linux 和 macOS 使用 Tauri 2，Rust 核心统一负责这些平台的 Vault 文件、SQLite、附件、历史、同步和密钥相关的数据处理。HarmonyOS 使用 ArkTS 与 ArkUI，当前原生界面和独立 Markdown 工作区见[鸿蒙原生 ArkTS 界面与双主题](../../implemented/architecture/2026-12-12-harmonyos-native-arkts-themes.md)。
 
 阶段一即使用 Yjs 文档会话、`y-codemirror.next`、本地持久化发送队列和文档修订号。Rust 核心使用 `yrs` 应用更新并物化 Markdown 文件。阶段二增加基于 HTTPS 与 WebSocket 的增量传输、Rust 私有同步服务器和附件分块传输。Yjs 与 `yrs` 的版本必须固定，升级必须通过跨语言二进制兼容测试。
 
@@ -43,12 +43,12 @@ WebDAV 部署普遍，文件备份与迁移工具丰富，适合用户已有存�
 - Windows 与 Android 完成[阶段一功能](../../../../docs/prds/003-local-client.md)验收。
 - 阶段二只增加网络与服务器组件，文档会话和外部写入接口保持兼容。
 - 真实断网、重复、乱序和进程退出测试后，多个设备正文收敛且本地历史完整。
-- 鸿蒙真机完成 ArkWeb 中文输入、Rust C ABI、文件授权、后台同步与性能验收。
+- 鸿蒙原生界面完成双主题、文件保存、系统导入导出与多设备布局验收，API 26 真机完成系统光感材质验收。
 - 同步故障不会阻塞 React 主线程，个人与团队 Vault 的同步互不影响。
 - 真实命令行客户端、MCP 和插件通过同一个文档 API 写入，并受到修订号与权限约束。
 
 ## Risks
 
-系统 WebView 与 ArkWeb 的版本差异会影响编辑器、输入法、WASM 和动画性能，需要固定最低版本并保留真实设备测试。双 CRDT 实现存在协议兼容风险，需要限制已验证能力并固定依赖版本。独立原生外壳增加平台适配代码，同时保留系统后台任务、文件授权与低延迟绘制能力。
+系统 WebView 的版本差异会影响编辑器、输入法、WASM 和动画性能，需要固定最低版本并保留真实设备测试。鸿蒙原生界面的系统材质依赖 API 与设备能力，需要保留真实设备测试。双 CRDT 实现存在协议兼容风险，需要限制已验证能力并固定依赖版本。独立原生外壳增加平台适配代码，同时保留系统后台任务、文件授权与低延迟绘制能力。
 
 阶段一引入文档会话和持久化队列会增加本地实现复杂度；该成本用于消除阶段二改造正文模型的风险。

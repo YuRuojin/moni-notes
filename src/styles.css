@@ -15,15 +15,10 @@ body,
   background: var(--moni-shell-wallpaper);
 }
 
-/* 低负载模式暂停装饰背景：壁纸换成纯色底，面板与控件的背景滤镜一并关闭。
-   主题把令牌写在根元素上，这里在根容器上覆盖继承下来的取值，不与主题的内联声明竞争。 */
+/* 低负载模式的壁纸换成纯色底。滤镜在主题注册表解析令牌时关闭，
+   因而页面、挂载到 body 的浮层与插件 iframe 使用同一组有效取值。 */
 html[data-low-power='on'] #root {
   background: var(--animal-bg-color);
-  --moni-panel-backdrop: none;
-  --moni-header-backdrop: none;
-  --moni-glass-backdrop: none;
-  --moni-glass-backdrop-control: none;
-  --moni-glass-rim-backdrop: none;
 }
 
 body {
@@ -249,6 +244,18 @@ html[data-pattern='off'] .app-shell {
   min-width: 32px;
   height: 32px;
   padding: 0;
+}
+
+.file-tool-button > [class*='animal-btn-icon-'] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.file-tool-button svg {
+  display: block;
+  flex-shrink: 0;
 }
 
 .file-tool-button[aria-pressed='true'] {
@@ -487,6 +494,7 @@ html[data-pattern='off'] .app-shell {
 }
 
 .document-workspace {
+  position: relative;
   display: flex;
   flex: 1;
   gap: 0;
@@ -494,6 +502,71 @@ html[data-pattern='off'] .app-shell {
   min-width: 0;
   min-height: 0;
   height: 100%;
+}
+
+.document-editor-column,
+.right-panel-column {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  flex-direction: column;
+}
+
+.document-editor-column {
+  flex: 1;
+}
+
+.right-panel-column {
+  flex: 0 0 auto;
+}
+
+.right-panel-column.has-presence .right-panel-frame {
+  flex: 1;
+  height: auto;
+}
+
+.sidebar-drawer-backdrop,
+.right-panel-drawer-backdrop {
+  padding: 0;
+  border: 0;
+  background: color-mix(in srgb, var(--animal-text-color) 10%, transparent);
+  cursor: default;
+}
+
+.sidebar-drawer-backdrop {
+  position: fixed;
+  inset: 64px 0 0;
+  z-index: 24;
+}
+
+.right-panel-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  border-radius: var(--moni-radius-lg);
+}
+
+.right-panel-column.is-drawer .right-panel-frame {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 31;
+  height: auto;
+  max-width: 90%;
+}
+
+.right-panel-column.is-drawer .document-presence-bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 32;
+  margin-left: 0;
+}
+
+.right-panel-column.is-drawer.has-presence .right-panel-frame {
+  top: 52px;
 }
 
 .workspace-content {
@@ -1592,6 +1665,25 @@ html[data-pattern='off'] .app-shell {
   }
 }
 
+@media (max-width: 900px) {
+  .left-sidebar-frame {
+    position: absolute;
+    top: 76px;
+    bottom: 14px;
+    left: 14px;
+    z-index: 25;
+    height: auto;
+    max-width: 88vw;
+  }
+
+  .left-sidebar-frame .workspace-sidebar {
+    position: static;
+    width: 100%;
+    height: 100%;
+    box-shadow: var(--animal-shadow-lg);
+  }
+}
+
 @media (max-width: 780px) {
   .topbar {
     gap: 12px;
@@ -1627,6 +1719,10 @@ html[data-pattern='off'] .app-shell {
     padding: 0 8px 8px;
   }
 
+  .document-column {
+    height: 100%;
+  }
+
   .left-sidebar-frame {
     position: absolute;
     top: 78px;
@@ -1641,7 +1737,6 @@ html[data-pattern='off'] .app-shell {
     position: static;
     width: 100%;
     height: 100%;
-    background: var(--moni-panel-fill);
     box-shadow: var(--animal-shadow-lg);
   }
 
@@ -1776,5 +1871,67 @@ html[data-motion='reduced'] *::after {
   }
   to {
     transform: none;
+  }
+}
+
+html[data-platform='android'] .window-controls,
+html[data-platform='ios'] .window-controls {
+  display: none;
+}
+
+html[data-platform='android'] .native-titlebar,
+html[data-platform='ios'] .native-titlebar {
+  cursor: default;
+}
+
+.mobile-search-button,
+.mobile-sidebar-search {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .topbar {
+    gap: 8px;
+    height: 60px;
+    padding: 0 8px;
+  }
+
+  .global-search {
+    display: none;
+  }
+
+  .mobile-search-button {
+    display: inline-flex;
+  }
+
+  .mobile-sidebar-search {
+    display: block;
+    flex-shrink: 0;
+    padding: 10px 10px 4px;
+  }
+
+  .topbar-leading {
+    flex: 1;
+  }
+
+  .workspace-layout,
+  .workspace-layout.sidebar-hidden {
+    height: calc(100dvh - 60px);
+  }
+
+  .left-sidebar-frame {
+    top: 72px;
+  }
+
+  .sidebar-drawer-backdrop {
+    top: 60px;
+  }
+
+  .document-title-group h1 {
+    font-size: 22px;
+  }
+
+  .settings-layout {
+    grid-template-columns: 120px minmax(0, 1fr);
   }
 }

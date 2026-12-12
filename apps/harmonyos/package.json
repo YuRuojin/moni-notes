@@ -1,0 +1,10 @@
+{
+  "name": "@moni-notes/harmonyos",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "check": "devecocli check arkts && devecocli check lint",
+    "build": "node ../../scripts/harmonyos.mjs build",
+    "dev": "node ../../scripts/harmonyos.mjs run"
+  }
+}

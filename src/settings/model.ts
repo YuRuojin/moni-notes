@@ -30,9 +30,11 @@ export interface AppearanceSettings {
   accent: string;
   density: 'comfortable' | 'compact';
   showPageTitle: boolean;
+  showDocumentTabs: boolean;
   showQuickRail: boolean;
   showRightPanel: boolean;
-  backgroundPattern: boolean;
+  showCollaborators: boolean;
+  backgroundPattern: Record<string, boolean>;
   motion: MotionPreference;
   lowPowerMode: boolean;
 }
@@ -76,14 +78,32 @@ export const defaultSettings: AppSettings = {
     accent: 'mint',
     density: 'comfortable',
     showPageTitle: true,
+    showDocumentTabs: true,
     showQuickRail: true,
     showRightPanel: true,
-    backgroundPattern: true,
+    showCollaborators: true,
+    backgroundPattern: {},
     motion: 'system',
     lowPowerMode: false,
   },
   shortcuts: { bindings: {}, updatedAt: null },
 };
+
+const legacyPatternThemes = ['mint', 'coral', 'forest'];
+
+function normalizeBackgroundPatterns(value: unknown): Record<string, boolean> {
+  if (value === undefined) return {};
+  if (typeof value === 'boolean') return Object.fromEntries(legacyPatternThemes.map((themeId) => [themeId, value]));
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('点阵背景设置格式无效。');
+  return Object.fromEntries(Object.entries(value).map(([themeId, enabled]) => {
+    if (typeof enabled !== 'boolean') throw new Error('点阵背景设置必须使用布尔值。');
+    return [themeId, enabled];
+  }));
+}
+
+export function isBackgroundPatternEnabled(appearance: AppearanceSettings, accent: string) {
+  return appearance.backgroundPattern[accent] ?? (accent !== 'glass' && accent !== 'powder-glass');
+}
 
 /** 首次启动时设置文件尚不存在，Rust 返回空对象；缺少的部分使用默认值。 */
 export function normalizeSettings(value: unknown): AppSettings {
@@ -95,7 +115,11 @@ export function normalizeSettings(value: unknown): AppSettings {
     version: 2,
     editor: { ...defaultSettings.editor, ...source.editor },
     files: { ...defaultSettings.files, ...source.files },
-    appearance: { ...defaultSettings.appearance, ...source.appearance },
+    appearance: {
+      ...defaultSettings.appearance,
+      ...source.appearance,
+      backgroundPattern: normalizeBackgroundPatterns(source.appearance?.backgroundPattern),
+    },
     shortcuts: {
       bindings: { ...source.shortcuts?.bindings },
       updatedAt: source.shortcuts?.updatedAt ?? null,

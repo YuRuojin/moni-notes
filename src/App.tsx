@@ -7,7 +7,7 @@ import { hasLegacyPrototype } from './lib/legacyPrototype';
 import { showNotice } from './lib/notify';
 import { CommandFailure, failureCode, failureMessage, onPluginsChanged, onSessionChanged, vaultApi } from './lib/vaultApi';
 import { pluginHost } from './plugins/host';
-import { defaultSettings, normalizeSettings, type AppSettings, type SettingsSection } from './settings/model';
+import { defaultSettings, isBackgroundPatternEnabled, normalizeSettings, type AppSettings, type SettingsSection } from './settings/model';
 import { applyTheme, getThemeRegistryVersion, listThemes, subscribeThemeRegistry } from './themes';
 import type { ActiveVault, BootSnapshot, DeviceSession } from './types';
 
@@ -217,23 +217,25 @@ export default function App() {
         : 'user'
     : 'always';
   const motionDisabled = motion === 'always' || (motion === 'user' && systemReduced);
+  const settingsReady = settings !== null;
+  const lowPowerMode = settings?.appearance.lowPowerMode ?? false;
 
-  // 设置读取完成之前，主题与强调色保持启动配置应用的结果
+  // 主题、明暗或低负载模式变化时重新解析令牌，其余外观设置不重复写主题样式
   useEffect(() => {
-    if (appearance) applyTheme(accent, dark ? 'dark' : 'light');
-  }, [appearance, accent, dark, themeRegistryVersion]);
+    if (settingsReady) applyTheme(accent, dark ? 'dark' : 'light', lowPowerMode);
+  }, [settingsReady, accent, dark, lowPowerMode, themeRegistryVersion]);
 
   useEffect(() => {
     if (!settings) return;
     document.documentElement.dataset.density = settings.appearance.density;
-    document.documentElement.dataset.pattern = settings.appearance.backgroundPattern && !settings.appearance.lowPowerMode ? 'on' : 'off';
+    document.documentElement.dataset.pattern = isBackgroundPatternEnabled(settings.appearance, accent) && !settings.appearance.lowPowerMode ? 'on' : 'off';
     // 低负载模式暂停装饰背景：壁纸与背景滤镜交给样式表按这个标记关闭
     document.documentElement.dataset.lowPower = settings.appearance.lowPowerMode ? 'on' : 'off';
     // 减弱时标记为 reduced；应用内明确选择“完整动效”时标记为 full，覆盖系统偏好
     if (motionDisabled) document.documentElement.dataset.motion = 'reduced';
     else if (motion === 'never') document.documentElement.dataset.motion = 'full';
     else delete document.documentElement.dataset.motion;
-  }, [settings, motionDisabled, motion]);
+  }, [settings, motionDisabled, motion, accent]);
 
   useEffect(() => {
     if (!settings) return;
@@ -413,7 +415,8 @@ export default function App() {
     motion,
     motionDisabled,
     dark,
-  }), [settings, session, refreshSession, active, adopt, reactivate, showLauncher, launcherNotice, ready, registerRuntime, settingsOpen, settingsSection, openSettings, migrationOpen, legacyAvailable, motion, motionDisabled, dark]);
+    accent,
+  }), [settings, session, refreshSession, active, adopt, reactivate, showLauncher, launcherNotice, ready, registerRuntime, settingsOpen, settingsSection, openSettings, migrationOpen, legacyAvailable, motion, motionDisabled, dark, accent]);
 
   if (!booted) return null;
 

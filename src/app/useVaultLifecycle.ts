@@ -3,6 +3,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { flushVaultDocuments, holdVaultDocuments, releaseVaultDocuments, resumeVaultDocuments } from '../lib/documentStore';
 import { markdownWorker } from '../lib/markdownWorker';
 import { failureMessage } from '../lib/vaultApi';
+import { showNotice } from '../lib/notify';
+import { flushMobileExternal } from '../lib/mobileVaults';
 
 export function useVaultLifecycle(
   vaultId: string,
@@ -16,6 +18,14 @@ export function useVaultLifecycle(
     const current = getCurrentWindow();
     let unlisten: (() => void) | undefined;
     let closing = false;
+    const flushInBackground = () => {
+      if (document.visibilityState !== 'hidden') return;
+      void flushVaultDocuments(vaultId)
+        .then(saveUiNow)
+        .then(() => flushMobileExternal(vaultId))
+        .catch((error: unknown) => showNotice(`应用进入后台时无法完成保存：${failureMessage(error)}`, 'error'));
+    };
+    document.addEventListener('visibilitychange', flushInBackground);
     void current.onCloseRequested(async (event) => {
       if (closing) return;
       event.preventDefault();
@@ -24,6 +34,7 @@ export function useVaultLifecycle(
       try {
         await flushVaultDocuments(vaultId);
         await saveUiNow();
+        await flushMobileExternal(vaultId);
       } catch (error) {
         console.error('关闭窗口前无法完成保存', error);
       } finally {
@@ -33,6 +44,7 @@ export function useVaultLifecycle(
       unlisten = stop;
     });
     return () => {
+      document.removeEventListener('visibilitychange', flushInBackground);
       unlisten?.();
     };
   }, [vaultId, saveUiNow, setSwitching]);
