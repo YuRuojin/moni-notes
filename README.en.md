@@ -9,6 +9,8 @@
 **Your words take shape as you type**, in an Animal Crossing–style interface; connect an agent to help tidy your notes, and make it possible to cover any missing feature with a small plugin.<br>
 Agent access, multi-device sync and support for more systems are still being polished.
 
+<sub>If you like this project, a star would mean a lot. Even better, come and help me improve it.</sub>
+
 ![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20HarmonyOS%20%C2%B7%20Linux%20%C2%B7%20Android%20%C2%B7%20iOS-lightgrey)
 [![License](https://img.shields.io/github/license/YuRuojin/moni-notes?color=lightgrey)](LICENSE)
 

@@ -9,6 +9,8 @@
 **文字敲下去当场排好版**，界面做成了动物森友会的可爱样式；可以把智能体接进来帮你整理笔记，目标是缺什么功能就写个小插件。<br>
 Agent接入、多端同步和更多系统的适配还在陆续完善中。
 
+<sub>如果你喜欢这个项目，恳请动动发财的小手点个star。当然，最好能帮我一起完善她。</sub>
+
 ![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20HarmonyOS%20%C2%B7%20Linux%20%C2%B7%20Android%20%C2%B7%20iOS-lightgrey)
 [![License](https://img.shields.io/github/license/YuRuojin/moni-notes?color=lightgrey)](LICENSE)
 
