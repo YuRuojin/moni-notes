@@ -9,7 +9,6 @@ Moni Notes 的源代码与文档以 MIT 许可证发布，见 [LICENSE](LICENSE)
 - `src-tauri/icons/` 下应用图标里的角色形象
 - `public/moni-notes-transparent.png`、`public/moni-notes.png` 中的角色形象
 - README 与 `docs/assets/` 截图中出现的角色形象
-- 本地设计源文件 `public/moni-note-logo.psd` 中的角色形象
 
 ## 不在范围内的内容
 
@@ -34,7 +33,6 @@ The character artwork shown in the app icon, the logo and the screenshots is cop
 - The character shown in the app icons under `src-tauri/icons/`
 - The character in `public/moni-notes-transparent.png` and `public/moni-notes.png`
 - The character in the README and in the screenshots under `docs/assets/`
-- The character in the local design source `public/moni-note-logo.psd`
 
 ## Not covered
 
