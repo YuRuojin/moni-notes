@@ -4,10 +4,10 @@
 
 <img src="public/moni-notes-transparent.png" alt="Moni Notes icon" width="160" />
 
-### A soft, cozy nursery for your ideas.
+### Plant your ideas in a nursery.
 
-**Your words take shape as you type**, inside a round and squishy interface. Connect an agent to help tidy your notes, and write a small plugin whenever something is missing.<br>
-Sync and support for more systems are still being polished.
+**Your words take shape as you type**, in an Animal Crossing–style interface; connect an agent to help tidy your notes, and make it possible to cover any missing feature with a small plugin.<br>
+Agent access, multi-device sync and support for more systems are still being polished.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%20%C2%B7%20HarmonyOS%20%C2%B7%20Linux%20%C2%B7%20Android%20%C2%B7%20iOS-lightgrey)
 [![License](https://img.shields.io/github/license/YuRuojin/moni-notes?color=lightgrey)](LICENSE)
@@ -26,7 +26,7 @@ The source code is MIT licensed; the character artwork shown in the app icon and
 
 ### Cute, stylish themes
 
-Five themes are built in: Fresh Mint, Warm Coral, Forest Green, Clear Glass and Blush Glass. Each comes in light and dark, and can follow the system. Buttons are round little pills and the background is a fine dot grid; in the two glass themes the panels look like frosted glass, and a soft glow follows your pointer. HarmonyOS adds two native themes of its own.
+Several themes are built in, each with a light and a dark variant, and they can follow the system. The interface leans on the cute style, with motion as a supporting layer. HarmonyOS also has native themes made to match its look.
 
 ### Markdown that renders as you type
 
@@ -74,4 +74,4 @@ When the window gets narrow the sidebar tucks into a drawer, HarmonyOS splits in
 
 ## Credits
 
-The source code and documentation are released under the MIT license, see [LICENSE](LICENSE). The character artwork, including the character in the app icon and in the screenshots, is copyright © 2026 Ruojin, all rights reserved, and is not covered by the MIT license. See [Character artwork copyright](ASSETS-LICENSE.md). The general icons used inside the app come from lucide and Animal Island UI and keep their own licenses.
+The source code and documentation are released under the MIT license, see [LICENSE](LICENSE). The character artwork, including the character in the app icon and in the screenshots, is copyright © 2026 Ruojin (若瑾), all rights reserved, and is not covered by the MIT license. See [Character artwork copyright](ASSETS-LICENSE.md). The general icons used inside the app come from lucide and Animal Island UI and keep their own licenses.
